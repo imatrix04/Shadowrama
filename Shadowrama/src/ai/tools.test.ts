@@ -327,3 +327,81 @@ describe('executeTool — numérotation', () => {
     }
   })
 })
+
+describe('executeTool — fonds, durée et particules', () => {
+  const files: Attachment[] = [
+    { id: 1, name: 'plage.jpg', key: 'media/img-secret.jpg', kind: 'image' },
+    { id: 2, name: 'clip.mp4', key: 'media/vid-secret.mp4', kind: 'video' },
+  ]
+  const withFiles = { ultra: true, attachments: files }
+  const bg = (input: object, slides = blank(), ctx: Parameters<typeof executeTool>[3] = withFiles) =>
+    executeTool(slides, 'set_slide_background', { slide: 1, ...input }, ctx)
+
+  it('pose un dégradé animé avec voile, puis le modifie sans perdre le reste', () => {
+    const first = bg({ type: 'gradient', from: '#000000', to: '#222244', animated: true, overlay: { opacity: 0.4 } })
+    expect(first.slides[0].background).toEqual({
+      type: 'gradient', gradient: { from: '#000000', to: '#222244', angle: 135 }, animated: true,
+      overlay: { color: '#000000', opacity: 0.4 },
+    })
+    const second = bg({ type: 'gradient', angle: 90 }, first.slides)
+    expect(second.slides[0].background).toMatchObject({ gradient: { from: '#000000', angle: 90 }, animated: true, overlay: { opacity: 0.4 } })
+    expect(bg({ type: 'gradient', overlay: null }, second.slides).slides[0].background?.overlay).toBeUndefined()
+  })
+
+  it('place une image jointe en fond sans divulguer sa clé', () => {
+    const out = bg({ type: 'image', attachment: 1, overlay: { color: '#101020', opacity: 5 } })
+    expect(out.slides[0].background).toEqual({
+      type: 'image', image: 'media/img-secret.jpg', imageFit: 'cover', overlay: { color: '#101020', opacity: 0.9 },
+    })
+    const read = executeTool(out.slides, 'get_slide', { slide: 1 }, withFiles)
+    expect(out.result + read.result).not.toContain('secret')
+    // Voile seul : l'image déjà en place est gardée.
+    expect(bg({ type: 'image', overlay: { opacity: 0.2 } }, out.slides).slides[0].background)
+      .toMatchObject({ image: 'media/img-secret.jpg', overlay: { color: '#101020', opacity: 0.2 } })
+  })
+
+  it('refuse les fonds invalides sans rien modifier', () => {
+    const slides = blank()
+    for (const input of [
+      { type: 'image' }, { type: 'image', attachment: 2 }, { type: 'image', attachment: 9 },
+      { type: 'image', attachment: 1, fit: 'zoom' }, { type: 'gradient', from: '#000' },
+      { type: 'gradient', from: '#000', to: '#fff', animated: 'oui' },
+      { type: 'gradient', from: '#000', to: '#fff', overlay: { color: 'rgba(0,0,0,1)' } },
+      { type: 'color', color: '#000', overlay: { opacity: 0.5 } }, { type: 'motif' },
+    ]) {
+      const out = bg(input, slides)
+      expect(out.isError, JSON.stringify(input)).toBe(true)
+      expect(out.slides).toBe(slides)
+    }
+    expect(bg({ type: 'image', attachment: 1 }, slides, { ultra: false, attachments: files }).isError).toBe(true)
+  })
+
+  it('règle, borne et rétablit la durée', () => {
+    const set = apply(blank(), 'set_slide_duration', { slide: 1, seconds: 99999 })
+    expect(set.slides[0].duration).toBe(3600)
+    expect(apply(set.slides, 'set_slide_duration', { slide: 1, seconds: null }).slides[0]).not.toHaveProperty('duration')
+    expect(executeTool(blank(), 'set_slide_duration', { slide: 1, seconds: 'dix' }, basic).isError).toBe(true)
+  })
+
+  it('règle les particules en détail et signale les liens ignorés', () => {
+    const out = executeTool(blank(), 'set_slide_particles', {
+      slide: 1, count: 250, sizeVariation: 3, additive: false, links: true, linkDistance: 200, linkWidth: 2,
+      linkColor: '#ffffff', mouse: 'grow', mouseRadius: 10, mouseStrength: 1.5, image: 1, imageTint: true,
+    }, withFiles)
+    expect(out.slides[0].background?.particles).toMatchObject({
+      sizeVariation: 1, additive: false, shape: 'image', image: 'media/img-secret.jpg', imageTint: true,
+      links: { enabled: true, distance: 200, width: 2, color: '#ffffff' },
+      mouse: { mode: 'grow', radius: 40, strength: 1.5 },
+    })
+    expect(JSON.parse(out.result).warning).toContain('220')
+    expect(out.result).not.toContain('secret')
+    expect(executeTool(blank(), 'set_slide_particles', { slide: 1, image: 2 }, withFiles).isError).toBe(true)
+  })
+
+  it('indique dans la référence les mouvements réservés au texte', () => {
+    const ref = JSON.parse(executeTool(blank(), 'get_reference', {}, ultra).result)
+    const preset = (id: string) => ref.motionPresets.find((p: { id: string }) => p.id === id)
+    expect(preset('wave-chars').onlyFor).toEqual(['text', 'title'])
+    expect(preset('fade')).not.toHaveProperty('onlyFor')
+  })
+})

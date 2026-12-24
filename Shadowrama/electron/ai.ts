@@ -92,13 +92,13 @@ export interface PublicSettings {
 const PROVIDERS: Provider[] = ['anthropic', 'openai', 'meta']
 
 const DEFAULT_MODELS: Record<Provider, string> = {
-  anthropic: 'claude-sonnet-5-5',
+  anthropic: 'claude-sonnet-5-6',
   openai: 'gpt-4.1',
   meta: 'muse-spark-1.3',
 }
 
 // La réflexion du modèle compte dans cette limite : trop basse, elle coupe la réponse.
-const MAX_OUTPUT_TOKENS = 10_000
+const MAX_OUTPUT_TOKENS = 15_000
 // Délai d'INACTIVITÉ : la réponse arrive en flux, donc une longue réponse n'est pas
 // coupée tant que des données continuent d'arriver (le fournisseur envoie aussi des
 // signaux de vie pendant la réflexion).
@@ -387,6 +387,11 @@ async function callAnthropic(
   }, hooks.onActivity)
 
   if (streamError) return { ok: false, error: `Le fournisseur a interrompu la réponse : ${streamError}` }
+
+  // Refus du filtre de sécurité : la réponse est vide ou coupée, ses actions ne doivent pas être exécutées.
+  if (stop === 'refusal') {
+    return { ok: false, error: 'Le modèle a refusé de répondre à cette demande. Reformulez-la ou choisissez un autre modèle.' }
+  }
 
   const content: ContentBlock[] = []
   for (const [, part] of [...parts.entries()].sort((a, b) => a[0] - b[0])) {

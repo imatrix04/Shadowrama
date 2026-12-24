@@ -1,6 +1,8 @@
 import type { Features } from '../hooks/useFeatures'
 import type { Slide, SlideNumbering } from '../types'
-import { SYSTEM_PROMPT, editorContext } from './prompt'
+import { effectiveLevel } from './designLevel'
+import type { DesignLevel } from './designLevel'
+import { editorContext, systemPrompt } from './prompt'
 import { TOOL_DEFS, executeTool } from './tools'
 import type { Attachment, ContentBlock, Provider, Usage, WireMessage } from './types'
 
@@ -23,7 +25,7 @@ export interface SessionOptions {
   history: WireMessage[]
   userText: string
   slides: Slide[]
-  editor: { currentSlide: number; selectedIds: number[]; ultra: boolean; features: Features }
+  editor: { currentSlide: number; selectedIds: number[]; ultra: boolean; features: Features; level: DesignLevel }
   /** Fichiers joints à la conversation (seuls nom et dimensions sont décrits au modèle). */
   attachments?: Attachment[]
   /** Appelé à chaque modification, avec l'état complet des diapositives. */
@@ -75,6 +77,8 @@ export async function runAssistant(opts: SessionOptions): Promise<SessionResult>
   const onAbort = () => api.abort(requestId)
   opts.signal.addEventListener('abort', onAbort)
 
+  // Figé pour toute la demande : les tours suivants relisent le même prompt en cache.
+  const system = systemPrompt(effectiveLevel(opts.editor.level, opts.editor.ultra))
   const context = editorContext({
     currentSlide: opts.editor.currentSlide,
     slideCount: opts.slides.length,
@@ -107,7 +111,7 @@ export async function runAssistant(opts: SessionOptions): Promise<SessionResult>
         opts.onEvent({ type: 'stream', text: live })
       })
       const response = await api.turn({
-        requestId, provider: opts.provider, system: SYSTEM_PROMPT, messages, tools: TOOL_DEFS,
+        requestId, provider: opts.provider, system, messages, tools: TOOL_DEFS,
       }).finally(() => stopListening?.())
       if (opts.signal.aborted) { end = 'stopped'; error = undefined; break }
       if (!response.ok) { end = 'error'; error = response.error; break }

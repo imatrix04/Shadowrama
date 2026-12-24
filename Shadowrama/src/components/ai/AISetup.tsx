@@ -10,7 +10,7 @@ const CUSTOM = '__custom__'
 
 /** Suggestions ; « Autre modèle… » permet de saisir un identifiant libre. */
 const MODEL_SUGGESTIONS: Record<Provider, string[]> = {
-  anthropic: ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-5-5'],
+  anthropic: ['claude-sonnet-5-6', 'claude-opus-5-6', 'claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5'],
   openai: ['gpt-4.1', 'gpt-4.1-mini', 'gpt-4o'],
   meta: ['muse-spark-1.3', 'muse-wonder-1.0', 'muse-ember-1.1', 'muse-spark-1.2'],
 }

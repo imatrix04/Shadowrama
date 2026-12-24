@@ -1,11 +1,16 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { groupChat } from '../../ai/chatGroups'
+import { DESIGN_LEVELS } from '../../ai/designLevel'
+import type { DesignLevel } from '../../ai/designLevel'
 import { EFFORT_LEVELS, PROVIDER_ORGS } from '../../ai/types'
 import type { Effort, Provider } from '../../ai/types'
 import type { Attachment, Usage } from '../../ai/types'
 import { useAISettings } from '../../ai/useAISettings'
 import type { ChatItem } from '../../ai/useAIAssistant'
+import { Segmented } from '../editor/PanelWidgets'
 import Icon from '../ui/Icon'
 import Select from '../ui/Select'
+import ActionProcess from './ActionProcess'
 import AISetup from './AISetup'
 import styles from './AIPanel.module.css'
 
@@ -45,6 +50,11 @@ interface Props {
   /** Texte en cours de frappe, conservé par l'appelant (survit à la navigation). */
   draft: string
   onDraftChange: (value: string) => void
+  /** Niveau de mise en scène appliqué (déjà ramené à ce que permet le mode Ultra). */
+  level: DesignLevel
+  ultra: boolean
+  /** Choisir « Spectaculaire » active aussi le mode Ultra Design. */
+  onLevelChange: (level: DesignLevel) => void
   onAttach: (files: File[]) => void
   onRemoveAttachment: (id: number) => void
   onSend: (text: string, provider: Provider) => void
@@ -65,7 +75,7 @@ const SUGGESTIONS = [
 const formatTokens = (n: number) => n.toLocaleString('fr-FR')
 
 export default function AIPanel({
-  items, running, usage, attachments, attachError, draft, onDraftChange, onAttach, onRemoveAttachment, onSend, onStop, onClear, onClose, open }: Props) {
+  items, running, usage, attachments, attachError, draft, onDraftChange, level, ultra, onLevelChange, onAttach, onRemoveAttachment, onSend, onStop, onClear, onClose, open }: Props) {
   const { available, settings, error, save, setKey, clearKey } = useAISettings()
   const [editingSetup, setEditingSetup] = useState(false)
   const setDraft = onDraftChange
@@ -73,6 +83,12 @@ export default function AIPanel({
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
+
+  const entries = useMemo(() => groupChat(items), [items])
+  // Bloc d'actions de la demande en cours : le dernier, s'il suit le dernier message de l'utilisateur.
+  const activeProcess = running
+    ? entries.slice(entries.findLastIndex(e => e.kind === 'message' && e.item.kind === 'user') + 1).find(e => e.kind === 'process')
+    : undefined
 
   const provider = settings?.provider
   const ready = !!settings && !!provider && settings.hasKey[provider] && settings.consent[provider]
@@ -139,13 +155,25 @@ export default function AIPanel({
               </div>
             </div>
           )}
-          {items.map(item => (
-            <div key={item.id} className={`${styles.item} ${styles[item.kind]} ${item.isError ? styles.itemError : ''} ${item.streaming ? styles.streaming : ''}`}>
-              {item.kind === 'action' && <Icon name={item.isError ? 'close' : 'sparkles'} size={12} />}
-              <span>{renderInline(item.text)}</span>
+          {entries.map(entry => entry.kind === 'process' ? (
+            <ActionProcess
+              key={entry.id}
+              process={entry}
+              active={entry === activeProcess}
+              renderText={text => renderInline(text)}
+            />
+          ) : (
+            <div key={entry.item.id} className={`${styles.item} ${styles[entry.item.kind]} ${entry.item.streaming ? styles.streaming : ''}`}>
+              <span>{renderInline(entry.item.text)}</span>
             </div>
           ))}
-          {running && !items[items.length - 1]?.streaming && <div className={styles.working}><span className={styles.dots} /> L'assistant travaille…</div>}
+          {running && !activeProcess && !items[items.length - 1]?.streaming && <div className={styles.working}><span className={styles.dots} /> L'assistant travaille…</div>}
+        </div>
+
+        {/* Figé pendant une demande : l'assistant travaille avec le niveau choisi au départ. */}
+        <div className={styles.level} inert={running}>
+          <Segmented aria-label="Style de mise en scène" options={DESIGN_LEVELS} value={level} onChange={onLevelChange} />
+          {!ultra && <p className={styles.levelHint}>« Spectaculaire » active le mode Ultra Design.</p>}
         </div>
 
         <div

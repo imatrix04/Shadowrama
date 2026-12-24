@@ -21,6 +21,9 @@ import LeftSidebars from '../components/editor/LeftSidebars'
 import TopBar from '../components/editor/TopBar'
 import SlidePanel from '../components/editor/SlidePanel'
 import AIPanel from '../components/ai/AIPanel'
+import { effectiveLevel } from '../ai/designLevel'
+import type { DesignLevel } from '../ai/designLevel'
+import { useDesignLevel } from '../ai/useDesignLevel'
 import UltraTransition from '../components/editor/UltraTransition'
 import { useAIAssistant } from '../ai/useAIAssistant'
 import { emptyConversation, loadConversation, projectKeyOf, withAvailableMedia } from '../ai/conversationStore'
@@ -91,7 +94,13 @@ function EditorView({ initialDraft, initialConversation }: {
   // connaît le dernier état enregistré, et recopié dans le brouillon pour que
   // l'information survive à un redémarrage.
   const [dirty, setDirty] = useState(initialDraft?.dirty ?? true)
-  const { ultra, toggleUltra } = useUltraMode()
+  const { ultra, enableUltra, toggleUltra } = useUltraMode()
+  const { level, setLevel } = useDesignLevel()
+  // « Spectaculaire » n'a de sens qu'avec le mode Ultra Design : le choisir l'active.
+  const chooseLevel = (next: DesignLevel) => {
+    setLevel(next)
+    if (next === 'spectaculaire') enableUltra()
+  }
   const { features } = useFeatures()
   // Demande d'aperçu d'une séquence. `nonce` permet de rejouer la même phase
   // plusieurs fois de suite : sans lui, deux clics identiques ne changeraient
@@ -119,6 +128,7 @@ function EditorView({ initialDraft, initialConversation }: {
     selectedIds: selectedBlockIds,
     ultra,
     features,
+    level,
     begin,
     patch,
     onFocusSlide: setRequestedSlide,
@@ -541,6 +551,9 @@ function EditorView({ initialDraft, initialConversation }: {
               attachError={assistant.attachError}
               draft={assistant.draft}
               onDraftChange={assistant.setDraft}
+              level={effectiveLevel(level, ultra)}
+              ultra={ultra}
+              onLevelChange={chooseLevel}
               onAttach={assistant.attach}
               onRemoveAttachment={assistant.removeAttachment}
               onSend={assistant.send}

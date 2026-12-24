@@ -5,12 +5,13 @@ import type {
 import {
   DEFAULT_NUMBERING, NUMBERING_FORMATS, NUMBERING_POSITIONS, slideNumberText,
 } from '../utils/numbering'
-import { MOTION_PRESETS, getPreset } from '../ultra/presets'
+import { MOTION_PRESETS, getPreset, presetDuration } from '../ultra/presets'
 import {
   PARTICLE_MOTIONS, PARTICLE_MOUSE_MODES, PARTICLE_PRESETS, PARTICLE_SHAPES, mergeParticles,
 } from '../ultra/particles'
 import { availableTransitions, getSlideTransition } from '../ultra/slideTransitions'
 import { MAX_CHART_DATA } from '../utils/chart'
+import { DEFAULT_SLIDE_DURATION, MAX_SLIDE_DURATION, MIN_SLIDE_DURATION } from '../utils/slideshow'
 import { MAX_TABLE_COLS, MAX_TABLE_ROWS, normalizeCells, parseDelimited } from '../utils/table'
 import type { Features } from '../hooks/useFeatures'
 import { nextId } from '../utils/ids'
@@ -43,6 +44,8 @@ const MAX_TEXT_LENGTH = 5000
 const MAX_CAROUSEL_ITEMS = 30
 const MIN_POLYGON_POINTS = 3
 const MAX_POLYGON_POINTS = 60
+/** Au-delà, le moteur ne dessine plus les liens entre particules (voir ultra/particles). */
+const MAX_LINKED_PARTICLES = 220
 
 const BLEND_MODES = ['normal', 'multiply', 'screen', 'overlay', 'difference', 'exclusion', 'luminosity'] as const
 const EFFECT_KEYS = [
@@ -200,18 +203,42 @@ export const TOOL_DEFS: ToolDef[] = [
   {
     name: 'set_slide_background',
     description:
-      "Change le fond d'une diapositive : couleur unie, ou dégradé (mode Ultra Design uniquement).",
+      "Change le fond d'une diapositive : couleur unie, ou (mode Ultra Design uniquement) dégradé, animé ou non, "
+      + "ou image jointe par l'utilisateur. Pour un dégradé ou une image déjà en place, les champs omis gardent leur "
+      + 'valeur. `overlay` pose un voile uni sur un dégradé ou une image, pour garder le texte lisible.',
     input_schema: {
       type: 'object',
       properties: {
         slide: slideRef,
-        type: { type: 'string', enum: ['color', 'gradient'] },
+        type: { type: 'string', enum: ['color', 'gradient', 'image'] },
         color: { type: 'string', description: 'Pour type=color. Ex : #1a1a2e' },
         from: { type: 'string', description: 'Pour type=gradient : couleur de départ.' },
         to: { type: 'string', description: 'Pour type=gradient : couleur d\'arrivée.' },
         angle: { type: 'number', description: 'Pour type=gradient : degrés, 0 = bas vers haut, 90 = gauche vers droite.' },
+        animated: { type: 'boolean', description: 'Pour type=gradient : le dégradé bouge lentement en boucle.' },
+        attachment: { type: 'integer', description: 'Pour type=image : numéro de la pièce jointe (une image).' },
+        fit: { type: 'string', enum: ['cover', 'contain'], description: 'Pour type=image : recouvrante (défaut) ou ajustée.' },
+        overlay: {
+          type: ['object', 'null'],
+          description: 'Voile, pour type=gradient ou image. color : #rrggbb ; opacity : 0 à 0.9. null le retire.',
+          properties: { color: { type: 'string' }, opacity: { type: 'number' } },
+        },
       },
       required: ['slide', 'type'],
+    },
+  },
+  {
+    name: 'set_slide_duration',
+    description:
+      "Règle le temps d'affichage d'une diapositive en diaporama AUTOMATIQUE (sans effet en diaporama manuel). "
+      + `\`seconds\` à null rétablit la durée par défaut (${DEFAULT_SLIDE_DURATION} s).`,
+    input_schema: {
+      type: 'object',
+      properties: {
+        slide: slideRef,
+        seconds: { type: ['number', 'null'], description: `${MIN_SLIDE_DURATION} à ${MAX_SLIDE_DURATION} secondes.` },
+      },
+      required: ['slide', 'seconds'],
     },
   },
   {
@@ -256,8 +283,17 @@ export const TOOL_DEFS: ToolDef[] = [
         twinkle: { type: 'boolean' },
         rotate: { type: 'boolean' },
         direction: { type: 'number', description: 'Degrés, pour motion=stream. 0 = vers la droite, 90 = vers le bas.' },
-        links: { type: 'boolean', description: 'Relier les particules proches par des traits.' },
+        sizeVariation: { type: 'number', description: 'Dispersion des tailles, 0 (identiques) à 1.' },
+        additive: { type: 'boolean', description: 'Fusion lumineuse : à réserver aux fonds sombres.' },
+        links: { type: 'boolean', description: `Relier les particules proches par des traits (${MAX_LINKED_PARTICLES} particules au plus).` },
+        linkDistance: { type: 'number', description: 'Portée des liens en px, 30 à 300.' },
+        linkWidth: { type: 'number', description: 'Épaisseur des liens en px, 0.5 à 4.' },
+        linkColor: { type: ['string', 'null'], description: 'Couleur des liens ; null = celle des particules.' },
+        image: { type: 'integer', description: "Numéro d'une image jointe, utilisée comme motif des particules (remplace `shape`)." },
+        imageTint: { type: 'boolean', description: 'Teinter ce motif avec `colors`.' },
         mouse: { type: 'string', enum: PARTICLE_MOUSE_MODES.map(m => m.value), description: 'Réaction au curseur en présentation.' },
+        mouseRadius: { type: 'number', description: "Rayon d'influence du curseur en px, 40 à 400." },
+        mouseStrength: { type: 'number', description: 'Force de la réaction, 0.1 à 2.' },
       },
       required: ['slide'],
     },
@@ -327,8 +363,8 @@ export const TOOL_DEFS: ToolDef[] = [
     description:
       "Règle les effets visuels d'un bloc (mode Ultra Design uniquement). Chaque effet fourni remplace "
       + "l'actuel ; `null` retire cet effet ; `reset: true` retire d'abord tous les effets du bloc. "
-      + 'Le dégradé remplace la couleur unie des formes et des textes. Reste sobre : une ombre ou un halo '
-      + 'suffisent en général, et vérifie que le texte reste lisible après un flou ou un dégradé.',
+      + 'Le dégradé remplace la couleur unie des formes et des textes. Le texte doit rester lisible '
+      + 'après un flou ou un dégradé.',
     input_schema: {
       type: 'object',
       properties: {
@@ -568,13 +604,25 @@ function validateProps(type: string, rawProps: unknown): Partial<BlockData> {
 
 // ── Lecture ──────────────────────────────────────────────────────────────────
 
+/** Réglages des particules sans la clé média de leur image. */
+function describeParticles(p: ParticleSettings): Omit<ParticleSettings, 'image'> {
+  const out = { ...p }
+  delete out.image
+  return out
+}
+
 function describeBackground(bg: SlideBackground | undefined): unknown {
   if (!bg) return { type: 'color', color: 'défaut du thème' }
   const particles = bg.particles?.enabled
-    ? { particles: { count: bg.particles.count, shape: bg.particles.shape, motion: bg.particles.motion, colors: bg.particles.colors } }
+    ? { particles: describeParticles(bg.particles) }
     : {}
-  if (bg.type === 'gradient' && bg.gradient) return { type: 'gradient', ...bg.gradient, ...particles }
-  if (bg.type === 'image') return { type: 'image', ...particles }
+  const overlay = bg.overlay && bg.overlay.opacity > 0 ? { overlay: bg.overlay } : {}
+  if (bg.type === 'gradient' && bg.gradient) {
+    return { type: 'gradient', ...bg.gradient, animated: !!bg.animated, ...overlay, ...particles }
+  }
+  if (bg.type === 'image') {
+    return { type: 'image', media: bg.image ? 'rempli' : 'vide', fit: bg.imageFit ?? 'cover', ...overlay, ...particles }
+  }
   return { type: 'color', color: bg.color, ...particles }
 }
 
@@ -623,8 +671,11 @@ function reference(ctx: ToolContext) {
     geometry: GEOMETRY_KEYS.map(k => ({ key: k, range: NUMBER_RANGES[k] })),
     motionPresets: MOTION_PRESETS
       .filter(p => ctx.ultra || p.tier === 'basic')
-      .map(p => ({ id: p.id, label: p.label, phase: p.phase, family: p.family })),
-    slideTransitions: availableTransitions(ctx.ultra).map(t => ({ id: t.id, label: t.label })),
+      .map(p => ({ id: p.id, label: p.label, phase: p.phase, family: p.family, seconds: Math.round(presetDuration(p) * 100) / 100,
+        // Sans ce repère, le modèle pose un effet « lettre par lettre » sur une forme, où rien n'est découpé.
+        ...(p.split && { onlyFor: ['text', 'title'] }),
+      })),
+    slideTransitions: availableTransitions(ctx.ultra).map(t => ({ id: t.id, label: t.label, seconds: t.duration })),
     numbering: {
       tool: 'set_numbering',
       formats: NUMBERING_FORMATS.map(f => ({ id: f.value, example: f.label })),
@@ -643,11 +694,22 @@ function reference(ctx: ToolContext) {
       particleMotions: PARTICLE_MOTIONS.map(m => m.value),
     }),
     ultraDesign: ctx.ultra,
-    unavailable: ctx.ultra ? [] : ['dégradés de fond', "particules d'arrière-plan", 'effets visuels des blocs', 'bloc page web', 'mouvements et transitions avancés'],
+    unavailable: ctx.ultra ? [] : ['dégradés et images de fond', "particules d'arrière-plan", 'effets visuels des blocs', 'bloc page web', 'mouvements et transitions avancés'],
   }
 }
 
 // ── Exécution ────────────────────────────────────────────────────────────────
+
+/** Image jointe désignée par son numéro. */
+function asImageAttachment(value: unknown, what: string, ctx: ToolContext): Attachment {
+  const available = ctx.attachments ?? []
+  if (available.length === 0) fail("Aucune pièce jointe : demande à l'utilisateur d'en joindre une dans la conversation.")
+  const n = asInt(value, what)
+  const found = available.find(a => a.id === n)
+    ?? fail(`Pièce jointe ${n} inexistante. Disponibles : ${available.map(a => a.id).join(', ')}.`)
+  if (found.kind !== 'image') fail(`La pièce jointe ${n} (${found.name}) est une vidéo : une image est attendue.`)
+  return found
+}
 
 const replaceSlide = (slides: Slide[], index: number, next: Slide): Slide[] =>
   slides.map((s, i) => (i === index ? next : s))
@@ -694,6 +756,7 @@ function run(slides: Slide[], name: string, input: Input, ctx: ToolContext): Too
         slide: i + 1,
         background: describeBackground(s.background),
         transition: s.transition,
+        duration: s.duration ?? `${DEFAULT_SLIDE_DURATION} (défaut)`,
         blocks: s.blocks.map(describeBlock),
       })
     }
@@ -784,28 +847,72 @@ function run(slides: Slide[], name: string, input: Input, ctx: ToolContext): Too
 
     case 'set_slide_background': {
       const i = slideIndex(slides, input.slide)
+      const previous = slides[i].background
+      const type = input.type === 'color' || input.type === 'gradient' || input.type === 'image'
+        ? input.type : fail('`type` doit valoir « color », « gradient » ou « image ».')
+      if (type !== 'color' && !ctx.ultra) {
+        fail("Les dégradés et images de fond exigent le mode Ultra Design, qui n'est pas activé. Utilisez type=color.")
+      }
+      // Un champ sans effet sur ce type de fond est refusé plutôt qu'ignoré :
+      // le modèle croirait sinon l'avoir réglé.
+      const reserved: [string, SlideBackground['type'][]][] = [
+        ['animated', ['gradient']], ['attachment', ['image']], ['fit', ['image']], ['overlay', ['gradient', 'image']],
+      ]
+      for (const [key, types] of reserved) {
+        if (input[key] !== undefined && !types.includes(type)) fail(`\`${key}\` ne s'applique qu'à type=${types.join(' ou ')}.`)
+      }
+
       let background: SlideBackground
-      if (input.type === 'color') {
-        background = { type: 'color', color: asColor(input.color, '`color`') }
-      } else if (input.type === 'gradient') {
-        if (!ctx.ultra) fail("Les dégradés de fond exigent le mode Ultra Design, qui n'est pas activé. Utilisez type=color.")
+      if (type === 'color') {
+        background = { type, color: asColor(input.color, '`color`') }
+      } else if (type === 'gradient') {
+        const old = previous?.type === 'gradient' ? previous : undefined
+        if (input.animated !== undefined && typeof input.animated !== 'boolean') fail('`animated` doit être true ou false.')
+        const animated = input.animated ?? old?.animated
         background = {
-          type: 'gradient',
+          type,
           gradient: {
-            from: asColor(input.from, '`from`'),
-            to: asColor(input.to, '`to`'),
-            angle: input.angle === undefined ? 135 : asNumber(input.angle, '`angle`', 0, 360),
+            from: asColor(input.from ?? old?.gradient?.from, '`from`'),
+            to: asColor(input.to ?? old?.gradient?.to, '`to`'),
+            angle: asNumber(input.angle ?? old?.gradient?.angle ?? 135, '`angle`', 0, 360),
           },
+          ...(animated !== undefined && { animated: animated === true }),
         }
       } else {
-        fail('`type` doit valoir « color » ou « gradient ».')
+        const old = previous?.type === 'image' ? previous : undefined
+        const image = input.attachment === undefined
+          ? old?.image ?? fail("`attachment` est requis : numéro de l'image jointe à placer en fond.")
+          : asImageAttachment(input.attachment, '`attachment`', ctx).key
+        const fit = input.fit ?? old?.imageFit ?? 'cover'
+        if (fit !== 'cover' && fit !== 'contain') fail('`fit` doit valoir « cover » ou « contain ».')
+        background = { type, image, imageFit: fit as 'cover' | 'contain' }
       }
-      // Les particules et la superposition vivent dans le fond : on les garde.
-      const previous = slides[i].background
-      if (previous?.particles) background!.particles = previous.particles
-      if (previous?.overlay && background!.type !== 'color') background!.overlay = previous.overlay
-      const next = replaceSlide(slides, i, { ...slides[i], background: background! })
-      return ok(next, { slide: i + 1, background: describeBackground(background!) }, `Fond de la diapositive ${i + 1}`, i)
+
+      if (input.overlay !== undefined && input.overlay !== null) {
+        const o = asObject(input.overlay, '`overlay`')
+        const color = o.color ?? previous?.overlay?.color ?? '#000000'
+        // Le rendu du voile décompose la couleur en rouge, vert et bleu : seul ce format convient.
+        if (typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color)) fail('`overlay.color` doit être au format #rrggbb.')
+        background.overlay = {
+          color: color as string,
+          opacity: asNumber(o.opacity ?? previous?.overlay?.opacity ?? 0.35, '`overlay.opacity`', 0, 0.9),
+        }
+      } else if (input.overlay === undefined && previous?.overlay && type !== 'color') {
+        background.overlay = previous.overlay
+      }
+      // Les particules vivent dans le fond, mais n'en dépendent pas : on les garde.
+      if (previous?.particles) background.particles = previous.particles
+      const next = replaceSlide(slides, i, { ...slides[i], background })
+      return ok(next, { slide: i + 1, background: describeBackground(background) }, `Fond de la diapositive ${i + 1}`, i)
+    }
+
+    case 'set_slide_duration': {
+      const i = slideIndex(slides, input.slide)
+      const slide = { ...slides[i] }
+      if (input.seconds === null) delete slide.duration
+      else slide.duration = asNumber(input.seconds, '`seconds`', MIN_SLIDE_DURATION, MAX_SLIDE_DURATION)
+      return ok(replaceSlide(slides, i, slide), { slide: i + 1, seconds: slide.duration ?? DEFAULT_SLIDE_DURATION },
+        `Durée de la diapositive ${i + 1}`, i)
     }
 
     case 'set_block_media': {
@@ -890,8 +997,22 @@ function run(slides: Slide[], name: string, input: Input, ctx: ToolContext): Too
       if (input.direction !== undefined) p.direction = asNumber(input.direction, '`direction`', 0, 360)
       if (input.twinkle !== undefined) p.twinkle = flag(input.twinkle, '`twinkle`')
       if (input.rotate !== undefined) p.rotate = flag(input.rotate, '`rotate`')
+      if (input.sizeVariation !== undefined) p.sizeVariation = asNumber(input.sizeVariation, '`sizeVariation`', 0, 1)
+      if (input.additive !== undefined) p.additive = flag(input.additive, '`additive`')
       if (input.links !== undefined) p.links = { ...p.links, enabled: flag(input.links, '`links`') }
+      if (input.linkDistance !== undefined) p.links = { ...p.links, distance: asNumber(input.linkDistance, '`linkDistance`', 30, 300) }
+      if (input.linkWidth !== undefined) p.links = { ...p.links, width: asNumber(input.linkWidth, '`linkWidth`', 0.5, 4) }
+      if (input.linkColor !== undefined) {
+        p.links = { ...p.links, color: input.linkColor === null ? undefined : asColor(input.linkColor, '`linkColor`') }
+      }
       if (input.mouse !== undefined) p.mouse = { ...p.mouse, mode: oneOf(input.mouse, PARTICLE_MOUSE_MODES, '`mouse`') }
+      if (input.mouseRadius !== undefined) p.mouse = { ...p.mouse, radius: asNumber(input.mouseRadius, '`mouseRadius`', 40, 400) }
+      if (input.mouseStrength !== undefined) p.mouse = { ...p.mouse, strength: asNumber(input.mouseStrength, '`mouseStrength`', 0.1, 2) }
+      if (input.image !== undefined) {
+        p.image = asImageAttachment(input.image, '`image`', ctx).key
+        p.shape = 'image'
+      }
+      if (input.imageTint !== undefined) p.imageTint = flag(input.imageTint, '`imageTint`')
       if (input.colors !== undefined) {
         if (!Array.isArray(input.colors) || input.colors.length < 1 || input.colors.length > 4) {
           fail('`colors` doit contenir de 1 à 4 couleurs.')
@@ -900,7 +1021,13 @@ function run(slides: Slide[], name: string, input: Input, ctx: ToolContext): Too
       }
 
       const next = replaceSlide(slides, i, { ...slides[i], background: { ...bg, particles: p } })
-      return ok(next, { slide: i + 1, particles: p }, label, i)
+      return ok(next, {
+        slide: i + 1,
+        particles: describeParticles(p),
+        ...(p.links.enabled && p.count > MAX_LINKED_PARTICLES && {
+          warning: `Au-delà de ${MAX_LINKED_PARTICLES} particules, les liens ne sont pas dessinés : baisse \`count\`.`,
+        }),
+      }, label, i)
     }
 
     case 'set_numbering': {

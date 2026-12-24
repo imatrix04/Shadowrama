@@ -196,6 +196,8 @@ function normalizeSlides(raw: unknown): Slide[] {
     if (transition) normalized.transition = transition
     const background = normalizeBackground((slide as { background?: unknown })?.background)
     if (background) normalized.background = background
+    const duration = (slide as { duration?: unknown })?.duration
+    if (typeof duration === 'number' && Number.isFinite(duration)) normalized.duration = duration
     return normalized
   })
 

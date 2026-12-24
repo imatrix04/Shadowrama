@@ -7,13 +7,15 @@ export function Segmented<T extends string>({
   options,
   value,
   onChange,
+  'aria-label': ariaLabel,
 }: {
   options: { value: T; label: string }[]
   value: T | undefined
   onChange: (value: T) => void
+  'aria-label'?: string
 }) {
   return (
-    <div className={styles.segmented} role="radiogroup">
+    <div className={styles.segmented} role="radiogroup" aria-label={ariaLabel}>
       {options.map(o => (
         <button
           key={o.value}

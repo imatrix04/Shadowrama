@@ -6,6 +6,7 @@ import {
   withAvailableMedia,
 } from './conversationStore'
 import type { SavedConversation } from './conversationStore'
+import type { DesignLevel } from './designLevel'
 import { runAssistant } from './session'
 import { EMPTY_USAGE, addUsage } from './types'
 import { generateMediaKey, registerMedia } from '../utils/mediaStore'
@@ -53,6 +54,8 @@ interface Params {
   ultra: boolean
   /** Fonctionnalités bêta déverrouillées (le bloc Graphique, par exemple). */
   features: Features
+  /** Niveau de mise en scène choisi dans le panneau. */
+  level: DesignLevel
   /** Ouvre une entrée d'historique (voir useEditorHistory). */
   begin: () => void
   /** Remplace l'état sans nouvelle entrée d'historique. */
@@ -83,7 +86,7 @@ interface Params {
  * sous ») est le MÊME projet : la conversation le suit.
  */
 export function useAIAssistant({
-  slides, currentSlide, selectedIds, ultra, features, begin, patch, onFocusSlide, numbering, onNumbering, projectKey, initial,
+  slides, currentSlide, selectedIds, ultra, features, level, begin, patch, onFocusSlide, numbering, onNumbering, projectKey, initial,
 }: Params) {
   const [start] = useState(() => restore(initial ?? emptyConversation()))
   const [items, setItems] = useState<ChatItem[]>(start.items)
@@ -111,8 +114,8 @@ export function useAIAssistant({
   const generationRef = useRef(0)
 
   // L'état courant est lu au moment de l'envoi, pas à celui du rendu.
-  const latest = useRef({ slides, currentSlide, selectedIds, ultra, features, numbering })
-  useEffect(() => { latest.current = { slides, currentSlide, selectedIds, ultra, features, numbering } })
+  const latest = useRef({ slides, currentSlide, selectedIds, ultra, features, level, numbering })
+  useEffect(() => { latest.current = { slides, currentSlide, selectedIds, ultra, features, level, numbering } })
   useEffect(() => { attachmentsRef.current = attachments }, [attachments])
 
   // ── Rattachement au projet ──
@@ -297,7 +300,7 @@ export function useAIAssistant({
         history: historyRef.current,
         userText: trimmed,
         slides: state.slides,
-        editor: { currentSlide: state.currentSlide, selectedIds: state.selectedIds, ultra: state.ultra, features: state.features },
+        editor: { currentSlide: state.currentSlide, selectedIds: state.selectedIds, ultra: state.ultra, features: state.features, level: state.level },
         attachments: attachmentsRef.current,
         signal: controller.signal,
         onSlides: next => {

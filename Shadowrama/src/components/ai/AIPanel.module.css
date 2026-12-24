@@ -142,26 +142,6 @@
   color: var(--editor-text);
 }
 
-.action {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.2rem 0.5rem;
-  align-self: flex-start;
-  background: var(--accent-bg-soft);
-  border-radius: 999px;
-  font-size: 0.72rem;
-  color: var(--editor-text-muted);
-}
-
-.action svg { color: var(--accent); flex-shrink: 0; }
-
-.itemError.action {
-  background: color-mix(in srgb, var(--danger) 14%, transparent);
-}
-
-.itemError.action svg { color: var(--danger-soft); }
-
 .error {
   padding: 0.5rem 0.65rem;
   background: color-mix(in srgb, var(--danger) 12%, transparent);
@@ -191,6 +171,17 @@
 
 @media (prefers-reduced-motion: reduce) {
   .dots { animation: none; }
+}
+
+/* Style de mise en scène, juste au-dessus de la saisie. */
+.level { padding: 0.5rem 0.85rem; }
+.level > div { margin-bottom: 0; }
+.level[inert] { opacity: 0.5; }
+
+.levelHint {
+  margin: 0.35rem 0 0;
+  font-size: 0.7rem;
+  color: var(--editor-text-muted);
 }
 
 /* Le cadre porte le fond, la bordure et le focus : le champ, la barre d'outils

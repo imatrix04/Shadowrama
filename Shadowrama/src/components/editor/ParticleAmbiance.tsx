@@ -96,8 +96,8 @@ function ShapeGlyph({ shape }: { shape: ParticleShape }) {
   }
 }
 
-/** Les formes du moteur, plus l'image importée (absente de la liste proposée à l'IA :
- *  elle ne peut pas fournir de fichier). */
+/** Les formes du moteur, plus l'image importée (absente de cette liste
+ *  commune : l'IA la choisit par le numéro d'une pièce jointe, pas par `shape`). */
 const SHAPES: { value: ParticleShape; label: string }[] = [
   ...PARTICLE_SHAPES,
   { value: 'image', label: 'Image' },

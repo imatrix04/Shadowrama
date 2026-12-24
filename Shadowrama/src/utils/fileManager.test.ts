@@ -29,6 +29,13 @@ describe('parseManifestSlides', () => {
     expect(slides[0].blocks).toHaveLength(1)
   })
 
+  it('garde la durée daffichage dune diapositive et ignore une durée invalide', () => {
+    const slides = parseManifestSlides(manifest([
+      { id: 1, blocks: [], duration: 25 }, { id: 2, blocks: [], duration: 'long' }, { id: 3, blocks: [] },
+    ]))
+    expect(slides.map(s => s.duration)).toEqual([25, undefined, undefined])
+  })
+
   it('rejette un contenu qui nest pas du JSON', () => {
     expect(() => parseManifestSlides('pas du json')).toThrow(ProjectFormatError)
   })
