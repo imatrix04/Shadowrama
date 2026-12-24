@@ -55,6 +55,9 @@ interface Props {
   ultra: boolean
   /** Choisir « Spectaculaire » active aussi le mode Ultra Design. */
   onLevelChange: (level: DesignLevel) => void
+  /** Thème de la diapositive affichée, s'il y en a un. */
+  themeLabel?: string
+  onShowThemes: () => void
   onAttach: (files: File[]) => void
   onRemoveAttachment: (id: number) => void
   onSend: (text: string, provider: Provider) => void
@@ -75,7 +78,7 @@ const SUGGESTIONS = [
 const formatTokens = (n: number) => n.toLocaleString('fr-FR')
 
 export default function AIPanel({
-  items, running, usage, attachments, attachError, draft, onDraftChange, level, ultra, onLevelChange, onAttach, onRemoveAttachment, onSend, onStop, onClear, onClose, open }: Props) {
+  items, running, usage, attachments, attachError, draft, onDraftChange, level, ultra, onLevelChange, themeLabel, onShowThemes, onAttach, onRemoveAttachment, onSend, onStop, onClear, onClose, open }: Props) {
   const { available, settings, error, save, setKey, clearKey } = useAISettings()
   const [editingSetup, setEditingSetup] = useState(false)
   const setDraft = onDraftChange
@@ -173,6 +176,11 @@ export default function AIPanel({
         {/* Figé pendant une demande : l'assistant travaille avec le niveau choisi au départ. */}
         <div className={styles.level} inert={running}>
           <Segmented aria-label="Style de mise en scène" options={DESIGN_LEVELS} value={level} onChange={onLevelChange} />
+          <button type="button" className={styles.themeBtn} onClick={onShowThemes}>
+            <Icon name="palette" size={14} />
+            <span>Thème : {themeLabel ?? "au choix de l'IA"}</span>
+            <span className={styles.themeSee}>Voir les thèmes</span>
+          </button>
           {!ultra && <p className={styles.levelHint}>« Spectaculaire » active le mode Ultra Design.</p>}
         </div>
 

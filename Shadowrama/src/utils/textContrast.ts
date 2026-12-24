@@ -17,11 +17,11 @@ export function luminance(color: string | undefined): number | null {
 
 /**
  * Luminance du fond réellement visible. Hors Ultra, dégradé et image sont
- * inertes (voir getSlideBackgroundStyle) : on retombe alors sur le fond par
- * défaut du canvas, blanc crème (--slide-bg).
+ * inertes (voir getSlideBackgroundStyle) : on retombe alors sur leur couleur de
+ * repli, sinon sur le fond par défaut du canvas (--slide-bg).
  */
 function backgroundLuminance(background: SlideBackground | undefined, ultra: boolean): number | null {
-  if (background?.type === 'color' && background.color) return luminance(background.color)
+  if (background?.color && (background.type === 'color' || !ultra)) return luminance(background.color)
   if (ultra && background?.type === 'gradient' && background.gradient) {
     const a = luminance(background.gradient.from)
     const b = luminance(background.gradient.to)

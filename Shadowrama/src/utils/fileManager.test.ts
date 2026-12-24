@@ -36,6 +36,19 @@ describe('parseManifestSlides', () => {
     expect(slides.map(s => s.duration)).toEqual([25, undefined, undefined])
   })
 
+  it('garde le thème et la composition, et ignore un thème inconnu', () => {
+    const slides = parseManifestSlides(manifest([
+      { id: 1, blocks: [], theme: { id: 'minuit', accent: '#FF8800' }, composition: 'hero' },
+      { id: 2, blocks: [], theme: { id: 'disparu' }, composition: 4 },
+      { id: 3, blocks: [] },
+    ]))
+    expect(slides[0]).toMatchObject({ theme: { id: 'minuit', accent: '#ff8800' }, composition: 'hero' })
+    for (const slide of slides.slice(1)) {
+      expect(slide).not.toHaveProperty('theme')
+      expect(slide).not.toHaveProperty('composition')
+    }
+  })
+
   it('rejette un contenu qui nest pas du JSON', () => {
     expect(() => parseManifestSlides('pas du json')).toThrow(ProjectFormatError)
   })

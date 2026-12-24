@@ -23,6 +23,8 @@ import SlidePanel from '../components/editor/SlidePanel'
 import AIPanel from '../components/ai/AIPanel'
 import { effectiveLevel } from '../ai/designLevel'
 import type { DesignLevel } from '../ai/designLevel'
+import { applyTheme, removeTheme } from '../design/applyTheme'
+import { resolveTheme } from '../design/themes'
 import { useDesignLevel } from '../ai/useDesignLevel'
 import UltraTransition from '../components/editor/UltraTransition'
 import { useAIAssistant } from '../ai/useAIAssistant'
@@ -118,6 +120,7 @@ function EditorView({ initialDraft, initialConversation }: {
   // zoom (portail) : ils ne recouvrent plus les diapositives.
   const [zoomSlot, setZoomSlot] = useState<HTMLElement | null>(null)
   const [aiOpen, setAiOpen] = useState(false)
+  const [slidePanelTab, setSlidePanelTab] = useState<string | null>(null)
 
   const { slides, begin, commit, patch, undo, redo, reset, canUndo, canRedo } = useEditorHistory(
     initialDraft?.slides ?? [{ id: nextId(), blocks: [] }]
@@ -180,6 +183,9 @@ function EditorView({ initialDraft, initialConversation }: {
       blocks: source.blocks.map(b => ({ ...structuredClone(b), id: nextId() })),
       transition: source.transition ? structuredClone(source.transition) : undefined,
       background: source.background ? structuredClone(source.background) : undefined,
+      duration: source.duration,
+      theme: source.theme ? { ...source.theme } : undefined,
+      composition: source.composition,
     }
     commit(prev => {
       const next = [...prev]
@@ -214,6 +220,18 @@ function EditorView({ initialDraft, initialConversation }: {
       return prevCurrent
     })
   }, [commit])
+
+  /** `id` null : retire le thème. */
+  const chooseTheme = (id: string | null, scope: 'all' | 'slide') => {
+    const targets = new Set(scope === 'all' ? slides.keys() : [currentSlide])
+    const stage = { ultra, level: effectiveLevel(level, ultra) }
+    if (id) {
+      commit(prev => applyTheme(prev, { id }, targets, stage))
+    } else if ([...targets].some(i => slides[i]?.theme)) {
+      const slideBg = getComputedStyle(document.documentElement).getPropertyValue('--slide-bg').trim() || '#1f1b17'
+      commit(prev => removeTheme(prev, targets, { ...stage, slideBg }))
+    }
+  }
 
   // ── Blocks
   const addBlock = (block: Partial<BlockData> & { type: string }) => {
@@ -510,6 +528,9 @@ function EditorView({ initialDraft, initialConversation }: {
               zoomSlot={zoomSlot}
           />
           <SlidePanel
+            openPanel={slidePanelTab}
+            onOpenPanelChange={setSlidePanelTab}
+            onApplyTheme={chooseTheme}
             slides={slides}
             currentSlide={currentSlide}
             onSelectSlide={setRequestedSlide}
@@ -554,6 +575,8 @@ function EditorView({ initialDraft, initialConversation }: {
               level={effectiveLevel(level, ultra)}
               ultra={ultra}
               onLevelChange={chooseLevel}
+              themeLabel={resolveTheme(slides[currentSlide]?.theme)?.label}
+              onShowThemes={() => setSlidePanelTab('themes')}
               onAttach={assistant.attach}
               onRemoveAttachment={assistant.removeAttachment}
               onSend={assistant.send}

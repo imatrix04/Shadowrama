@@ -2,7 +2,7 @@ export type IconName =
   | 'text' | 'title' | 'image' | 'shape' | 'carousel' | 'globe' | 'reload' | 'pin' | 'video' | 'pause' | 'clock' | 'chart' | 'table'
   | 'slides' | 'chevronLeft' | 'chevronRight'
   | 'new' | 'save' | 'open' | 'export' | 'play' | 'undo' | 'redo'
-  | 'ultra' | 'motion' | 'effects' | 'transition' | 'background'
+  | 'ultra' | 'motion' | 'effects' | 'transition' | 'background' | 'palette'
   | 'animNone' | 'animFade' | 'animSlideLeft' | 'animSlideRight' | 'animSlideUp' | 'animZoom'
   | 'settings' | 'sun' | 'moon' | 'monitor' | 'lock' | 'hash' | 'align' | 'sparkles' | 'send' | 'stop' | 'close' | 'paperclip' | 'copy' | 'trash' | 'plus' | 'layerFront' | 'layerForward' | 'layerBackward' | 'layerBack'
 
@@ -132,6 +132,12 @@ const PATHS: Record<IconName, React.ReactNode> = {
     <>
       <circle cx="9" cy="9" r="6" />
       <circle cx="15" cy="15" r="6" />
+    </>
+  ),
+  palette: (
+    <>
+      <path d="M12 3a9 9 0 1 0 0 18c1.4 0 2-1 2-2 0-1.6-1-1.6-1-2.9 0-1 .8-1.6 1.8-1.6H17a4 4 0 0 0 4-4C21 6.3 17 3 12 3z" />
+      <path d="M7.5 12h.01M9.5 7.8h.01M14.5 7.8h.01" />
     </>
   ),
   background: (

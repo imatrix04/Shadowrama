@@ -7,6 +7,7 @@ import { normalizeChartData } from './chart'
 import { normalizeCells } from './table'
 import { normalizeFontFamily } from './fonts'
 import { DEFAULT_NUMBERING, normalizeNumbering } from './numbering'
+import { normalizeTheme } from '../design/themes'
 import { PptxFormatError, importPptx } from './pptx/import'
 import type { ImportReport } from './pptx/import'
 import { sanitizeWebUrl } from './webUrl'
@@ -198,6 +199,10 @@ function normalizeSlides(raw: unknown): Slide[] {
     if (background) normalized.background = background
     const duration = (slide as { duration?: unknown })?.duration
     if (typeof duration === 'number' && Number.isFinite(duration)) normalized.duration = duration
+    const theme = normalizeTheme((slide as { theme?: unknown })?.theme)
+    if (theme) normalized.theme = theme
+    const composition = (slide as { composition?: unknown })?.composition
+    if (typeof composition === 'string') normalized.composition = composition.slice(0, 40)
     return normalized
   })
 

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { SlideNumbering, Slide, SlideBackground, SlideTransitionSettings } from '../../types'
 import { BLOCKS_REGISTRY } from '../../blocks'
 import TransitionPanel from './TransitionPanel'
+import ThemePanel from './ThemePanel'
 import BackgroundPanel from './BackgroundPanel'
 import NumberingPanel from './NumberingPanel'
 import TimingPanel from './TimingPanel'
@@ -13,6 +14,7 @@ import styles from './SlidePanel.module.css'
 
 const TABS: DrawerTab[] = [
   { key: 'slides', label: 'Diapositives', icon: 'slides' },
+  { key: 'themes', label: 'Thèmes', icon: 'palette' },
   { key: 'background', label: 'Arrière-plan', icon: 'background' },
   { key: 'transitions', label: 'Transitions', icon: 'transition' },
   { key: 'timing', label: 'Durée (diaporama auto)', icon: 'clock' },
@@ -20,6 +22,10 @@ const TABS: DrawerTab[] = [
 ]
 
 interface Props {
+  /** Onglet ouvert, tenu par l'éditeur : l'assistant peut ouvrir la galerie de thèmes. */
+  openPanel: string | null
+  onOpenPanelChange: (key: string | null) => void
+  onApplyTheme: (themeId: string | null, scope: 'all' | 'slide') => void
   slides: Slide[]
   currentSlide: number
   onSelectSlide: (index: number) => void
@@ -40,6 +46,9 @@ interface Props {
 }
 
 export default function SlidePanel({
+  openPanel,
+  onOpenPanelChange,
+  onApplyTheme,
   slides,
   currentSlide,
   onSelectSlide,
@@ -56,7 +65,6 @@ export default function SlidePanel({
   onPreviewNumbering,
   railFooterRef,
 }: Props) {
-  const [openPanel, setOpenPanel] = useState<string | null>(null)
   const [dragIndex, setDragIndex] = useState<number | null>(null)
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
@@ -95,7 +103,7 @@ export default function SlidePanel({
       footerRef={railFooterRef}
       tabs={TABS}
       activeTab={openPanel}
-      onTabChange={setOpenPanel}
+      onTabChange={onOpenPanelChange}
       renderTab={key => key === 'transitions' ? (
         <>
           <DrawerTitle>Transition d'entrée</DrawerTitle>
@@ -123,6 +131,16 @@ export default function SlidePanel({
             ultra={ultra}
             onChange={onNumberingChange}
             onPreview={onPreviewNumbering}
+          />
+        </>
+      ) : key === 'themes' ? (
+        <>
+          <DrawerTitle>Thèmes</DrawerTitle>
+          <ThemePanel
+            slideIndex={currentSlide}
+            current={slides[currentSlide]?.theme}
+            ultra={ultra}
+            onApply={onApplyTheme}
           />
         </>
       ) : key === 'background' ? (

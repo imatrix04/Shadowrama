@@ -558,6 +558,7 @@ export interface ParticleSettings {
  */
 export interface SlideBackground {
   type: 'color' | 'gradient' | 'image'
+  /** Couleur du type 'color'. Pour un dégradé ou une image : fond de repli hors mode Ultra Design. */
   color?: string
   /** Réutilise le type existant des dégradés de bloc (from/to/angle). */
   gradient?: Gradient
@@ -580,6 +581,18 @@ export interface Slide {
   background?: SlideBackground
   /** Secondes d'affichage en diaporama automatique. Absent = durée par défaut. */
   duration?: number
+  /** Charte graphique posée par l'assistant (voir design/themes). Les blocs gardent leurs
+   *  propres couleurs : ce champ sert à prolonger la charte sur les diapositives suivantes. */
+  theme?: SlideTheme
+  /** Modèle de mise en page d'origine (voir design/compositions), pour varier d'une diapositive à l'autre. */
+  composition?: string
+}
+
+export interface SlideTheme {
+  id: string
+  /** Couleurs de marque, à la place de celles du thème (« #rrggbb »). */
+  accent?: string
+  accent2?: string
 }
 
 // ── Numérotation des diapositives ────────────────────────────────────────────

@@ -44,8 +44,9 @@ export function getSlideBackgroundStyle(
     return { style: { backgroundColor: background.color || undefined }, animated: false }
   }
 
-  // Dégradé et image sont des réglages Ultra : neutres si le mode est coupé.
-  if (!ultra) return { style: {}, animated: false }
+  // Dégradé et image sont des réglages Ultra : neutres si le mode est coupé. Reste
+  // la couleur de repli, s'il y en a une, pour qu'un texte clair demeure lisible.
+  if (!ultra) return { style: { backgroundColor: background.color || undefined }, animated: false }
 
   const layers: string[] = []
   const overlay = background.overlay

@@ -178,6 +178,26 @@
 .level > div { margin-bottom: 0; }
 .level[inert] { opacity: 0.5; }
 
+.themeBtn {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: 100%;
+  margin-top: 0.4rem;
+  padding: 0.35rem 0.5rem;
+  background: transparent;
+  border: 1px solid var(--editor-border-light);
+  border-radius: var(--r-md);
+  color: var(--editor-text);
+  font-family: inherit;
+  font-size: 0.74rem;
+  cursor: pointer;
+}
+
+.themeBtn:hover { border-color: var(--accent); }
+.themeBtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.themeSee { margin-left: auto; color: var(--editor-text-muted); }
+
 .levelHint {
   margin: 0.35rem 0 0;
   font-size: 0.7rem;

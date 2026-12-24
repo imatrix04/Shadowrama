@@ -239,7 +239,7 @@ function planBackground(
     return { kind: 'raster', job: hooks.capture(background) }
   }
 
-  if (background.type === 'color') {
+  if (background.type === 'color' || (!ultra && background.color)) {
     return background.color ? { kind: 'solid', color: colorOr(background.color, defaults.slideBackground) } : fallback
   }
   if (!ultra) return fallback

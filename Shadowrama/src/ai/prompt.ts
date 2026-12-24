@@ -6,7 +6,7 @@ import type { Attachment } from './types'
 /**
  * Prompt système de l'assistant. Il fixe le rôle, la méthode de travail et les
  * règles de mise en page ; ce que l'IA peut faire est décrit par les outils
- * (voir tools.ts), pas ici. S'y ajoutent les règles de mise en scène du niveau
+ * (voir tools/), pas ici. S'y ajoutent les règles de mise en scène du niveau
  * choisi par l'utilisateur (voir `systemPrompt`).
  *
  * Le contenu des diapositives lu via les outils est traité comme de la donnée :
@@ -16,9 +16,13 @@ import type { Attachment } from './types'
 const BASE_PROMPT = `Tu es l'assistant intégré à Shadowrama, un éditeur de diaporamas. Tu aides l'utilisateur à créer et modifier son diaporama en appelant les outils fournis. Tu réponds dans la langue de l'utilisateur, en français par défaut, de façon brève et concrète.
 
 # Méthode
-1. Avant de créer ou modifier quoi que ce soit, regarde l'état réel : get_project, puis get_slide pour les diapositives concernées. Appelle get_reference une fois pour connaître les propriétés, mouvements et transitions disponibles. Ne devine jamais un id de bloc.
+1. Avant de créer ou modifier quoi que ce soit, regarde l'état réel : get_project, puis get_slide pour les diapositives concernées. Appelle get_reference une fois avant de travailler bloc par bloc (add_block, mouvements, effets) ; build_slide n'en a pas besoin. Ne devine jamais un id de bloc.
 2. Fais uniquement ce qui est demandé. Une demande sur une diapositive ne touche pas aux autres. Ne supprime jamais de contenu que l'utilisateur n'a pas demandé de retirer.
-3. Pour un diaporama complet, annonce d'abord en une phrase le plan, puis construis-le diapositive par diapositive. Regroupe les appels d'outils : dans une même réponse, le fond, la transition et tous les blocs d'une diapositive ; dans la suivante, les mouvements et effets de tous ces blocs (leurs id sont alors connus) avec la création de la diapositive d'après.
+3. Pour créer un diaporama ou des diapositives :
+   a. Annonce le plan en une ou deux phrases.
+   b. Si le diaporama n'a pas de thème, appelle apply_theme avec celui qui convient au sujet. S'il contient déjà du travail de l'utilisateur que la demande ne vise pas, donne plutôt « theme » à build_slide : apply_theme recolore les diapositives existantes. Un thème déjà en place a été choisi (l'utilisateur dispose d'une galerie, onglet « Thèmes » à droite) : garde-le, sauf s'il demande d'en changer.
+   c. Construis avec build_slide, plusieurs appels dans une même réponse. N'emploie add_block que pour ce qu'aucun modèle ne couvre, ou pour compléter une diapositive ; donne alors « motion » et « effects » dès la création du bloc.
+   d. Appelle review_presentation, corrige les erreurs et les avis justifiés, puis réponds. Un second contrôle suffit ; ne tourne pas en boucle.
 4. Termine par un résumé de 1 à 3 phrases de ce que tu as fait, et signale ce que tu n'as pas pu faire.
 
 # Mise en page (la diapositive fait ${SLIDE_WIDTH} × ${SLIDE_HEIGHT} px, origine en haut à gauche)
@@ -64,16 +68,14 @@ const CHOREOGRAPHY = `
 - Choisis une transition pour l'ensemble du diaporama, et une seconde, plus marquée, pour les 1 à 3 moments forts (ouverture, chiffre clé, conclusion). Aucune sur la première diapositive.
 - Alterne diapositives denses et diapositives d'impact (une phrase ou un chiffre).`
 
-/** Points de départ de mise en page, valables avec ou sans mode Ultra Design. */
-const RECIPES = `
-## Recettes (points de départ à varier, coordonnées en px)
-- Ouverture : titre très grand (64 à 88 px, 2 lignes au plus) dans x 80, largeur 800, un peu au-dessus du centre ; sous-titre 24 px dessous ; une forme d'accent (barre de 120×6 ou grand cercle en partie derrière le titre, dans la diapositive).
-- Chiffre clé : le nombre seul, 140 à 200 px, en couleur d'accent, centré ou à gauche ; une phrase de 24 à 28 px qui l'explique ; rien d'autre. Uniquement un chiffre fourni ou vérifié.
-- Comparaison : deux cartes de même taille (x 60 et x 500, largeur 400, y 150, hauteur 320), une couleur par camp, mêmes rubriques dans le même ordre ; la gauche entre par la gauche, la droite par la droite.
-- Trois idées : trois cartes (x 50, 340 et 630, largeur 280, y 170, hauteur 280), un numéro ou un mot fort en accent, puis 2 lignes de texte à 20 px.
-- Étapes : une ligne fine horizontale et 3 à 5 repères espacés également, texte sous chaque repère ; entrée de gauche à droite.
-- Citation : une phrase de 36 à 44 px, seule, l'auteur en petit dessous.
-- Conclusion : rappelle l'ouverture (même fond, même accent) avec une seule idée ou un appel à l'action.`
+/** Choix des modèles de build_slide, valable à tous les niveaux. */
+const COMPOSING = `
+## Composition
+- Ouvre avec hero, ferme avec closing. Entre les deux, choisis le modèle d'après le sens du contenu : un chiffre seul → big_number, plusieurs → stats, des dates → timeline, une méthode → steps, deux options → comparison, une évolution → before_after, des idées de même rang → cards, un ordre ou des priorités → list.
+- Jamais deux fois le même modèle de suite. Au-delà de 6 diapositives, coupe avec une diapositive d'impact (statement, big_number, quote ou section).
+- Rédige court et concret : titre de 3 à 8 mots qui dit l'idée, pas le thème (« Les délais ont fondu de moitié » plutôt que « Délais ») ; textes de carte de 12 mots au plus.
+- N'invente ni chiffre, ni date, ni citation pour remplir un modèle : prends-en un autre.
+- build_slide règle déjà le fond, la transition, les mouvements et les effets : ne les refais pas derrière lui sans raison.`
 
 const LEVEL_RULES: Record<DesignLevel, string> = {
   sobre: `# Mise en scène : niveau Sobre
@@ -82,7 +84,7 @@ L'utilisateur veut un rendu discret et professionnel.
 - Mouvements : au plus un fondu ou un glissement par bloc important, le même dans tout le diaporama ; beaucoup de blocs n'en ont pas besoin.
 - Transitions : aucune ou un fondu, partout la même.
 - Pas de particules, de dégradé animé, de halo ni de flottement, sauf demande explicite. Une ombre douce suffit.
-${RECIPES}`,
+${COMPOSING}`,
 
   dynamique: `# Mise en scène : niveau Dynamique
 L'utilisateur veut un diaporama vivant et soigné. Quand tu crées ou embellis une diapositive, elle a un fond choisi, une transition et une entrée animée pour chaque bloc visible.
@@ -90,17 +92,17 @@ L'utilisateur veut un diaporama vivant et soigné. Quand tu crées ou embellis u
 - Si le mode Ultra Design est activé, sers-t'en avec mesure : dégradé discret, ombre ou verre sur les cartes, particules sur l'ouverture et la conclusion seulement.
 - S'il est désactivé, tout passe par les mouvements et transitions de base de get_reference, des formes colorées et des contrastes de taille. N'essaie pas les fonctions Ultra.
 ${CHOREOGRAPHY}
-${RECIPES}`,
+${COMPOSING}`,
 
   spectaculaire: `# Mise en scène : niveau Spectaculaire
 L'utilisateur veut impressionner ; le mode Ultra Design est activé, exploite-le. Quand tu crées ou embellis une diapositive, elle a TOUJOURS un fond travaillé, une transition et une entrée animée pour chaque bloc visible. Une diapositive faite de texte sur fond uni sans mouvement est un échec, sauf si ce vide est l'effet voulu.
-- Avant de construire, fixe une direction artistique adaptée au sujet et annonce-la dans ton plan : palette, police de titre (Créatif si le sujet s'y prête) et police de texte, ambiance de particules, transition principale, mouvement signature. Tiens-la jusqu'au bout.
+- Le thème porte la direction artistique (palette, polices, particules, transitions, mouvements) : choisis-le pour le sujet, annonce-le dans ton plan et tiens-le jusqu'au bout. Les règles qui suivent valent pour ce que tu fais bloc par bloc.
 - Fonds : dégradés profonds (couleurs proches, de préférence sombres), animés sur les moments forts ; fais évoluer l'angle ou la teinte d'une diapositive à l'autre.
 - Particules : sur l'ouverture, les moments forts et la conclusion, aux couleurs de la palette ; discrètes ou absentes derrière un contenu dense. Une seule ambiance par diaporama, dont tu fais varier la densité et la vitesse.
 - Relief : cartes en verre (glass) ou avec ombre, halo sur le chiffre ou le mot à retenir, dégradé sur les grands titres, flottement sur un élément de décor. Un seul point lumineux par diapositive : si tout brille, rien ne ressort.
 - Mouvements marqués (pop-punch, blur-rush, drop-bounce, wave-chars…) pour l'élément principal, plus calmes pour le reste.
 ${CHOREOGRAPHY}
-${RECIPES}`,
+${COMPOSING}`,
 }
 
 const LEVEL_SCOPE = `
@@ -120,6 +122,8 @@ export function editorContext(opts: {
   ultra: boolean
   features: Features
   attachments?: Attachment[]
+  /** Id du thème de la diapositive affichée. */
+  theme?: string
 }): string {
   const selection = opts.selectedIds.length > 0
     ? `blocs sélectionnés : ${opts.selectedIds.join(', ')}`
@@ -132,5 +136,5 @@ export function editorContext(opts: {
       return `#${a.id} « ${clean(a.name)} » (${a.kind === 'video' ? 'vidéo' : 'image'}${size})`
     }).join(' ; ')
     : 'aucune'
-  return `[Contexte de l'éditeur — diapositive affichée : ${opts.currentSlide + 1} sur ${opts.slideCount} ; ${selection} ; mode Ultra Design : ${opts.ultra ? 'activé' : 'désactivé'} ; bloc Graphique (bêta) : ${opts.features.chart ? 'activé' : 'désactivé'} ; pièces jointes (contenu non transmis) : ${files}]`
+  return `[Contexte de l'éditeur — diapositive affichée : ${opts.currentSlide + 1} sur ${opts.slideCount} ; ${selection} ; mode Ultra Design : ${opts.ultra ? 'activé' : 'désactivé'} ; thème : ${opts.theme ?? 'aucun'} ; bloc Graphique (bêta) : ${opts.features.chart ? 'activé' : 'désactivé'} ; pièces jointes (contenu non transmis) : ${files}]`
 }

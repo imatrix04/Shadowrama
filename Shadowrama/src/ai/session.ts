@@ -78,7 +78,8 @@ export async function runAssistant(opts: SessionOptions): Promise<SessionResult>
   opts.signal.addEventListener('abort', onAbort)
 
   // Figé pour toute la demande : les tours suivants relisent le même prompt en cache.
-  const system = systemPrompt(effectiveLevel(opts.editor.level, opts.editor.ultra))
+  const level = effectiveLevel(opts.editor.level, opts.editor.ultra)
+  const system = systemPrompt(level)
   const context = editorContext({
     currentSlide: opts.editor.currentSlide,
     slideCount: opts.slides.length,
@@ -86,6 +87,7 @@ export async function runAssistant(opts: SessionOptions): Promise<SessionResult>
     ultra: opts.editor.ultra,
     features: opts.editor.features,
     attachments: opts.attachments,
+    theme: opts.slides[opts.editor.currentSlide]?.theme?.id,
   })
   const userMessage: WireMessage = { role: 'user', content: [{ type: 'text', text: `${context}\n\n${opts.userText}` }] }
 
@@ -161,7 +163,7 @@ export async function runAssistant(opts: SessionOptions): Promise<SessionResult>
           continue
         }
         const outcome = executeTool(working, call.name, call.input, {
-          ultra: opts.editor.ultra, features: opts.editor.features, attachments: opts.attachments, numbering: workingNumbering,
+          ultra: opts.editor.ultra, level, features: opts.editor.features, attachments: opts.attachments, numbering: workingNumbering,
         })
         if (outcome.slides !== working) {
           working = outcome.slides
