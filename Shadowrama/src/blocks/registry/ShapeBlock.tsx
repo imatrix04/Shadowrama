@@ -66,7 +66,7 @@ export default function ShapeBlock({ block }: BlockComponentProps<ShapeBlockData
   // où l'ancienne version la faisait dépasser avec un décalage négatif.
   if (shape === 'rectangle' || shape === 'circle') {
     return (
-      <div style={{
+      <div data-shape-fill="" style={{
         position: 'absolute',
         inset: 0,
         boxSizing: 'border-box',

@@ -239,6 +239,16 @@ describe('buildPptx', () => {
     expect(back.slides[1].blocks.filter(b => b.type === 'image')).toHaveLength(2)
   })
 
+  it('traduit les transitions Ultra par leur équivalent PowerPoint', async () => {
+    const expected = { morph: 'p159:morph', cube: 'p14:prism', iris: 'p:circle', curtain: 'p:split', mosaic: 'p:dissolve', panel: 'p:wipe' }
+    for (const [preset, tag] of Object.entries(expected)) {
+      const { text } = await exportSlides([{ id: 1, transition: { preset }, blocks: [] }], true, DEFAULT_NUMBERING, {})
+      const xml = await text('ppt/slides/slide1.xml')
+      expect(xml).toContain(`<${tag}`)
+      expect(new DOMParser().parseFromString(xml, 'application/xml').querySelector('parsererror'), preset).toBeNull()
+    }
+  })
+
   it('rend la page web cliquable et intègre la vidéo', async () => {
     const { text, zip } = await exportSlides(sample, true, DEFAULT_NUMBERING, media)
 

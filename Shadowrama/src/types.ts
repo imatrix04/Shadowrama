@@ -665,6 +665,11 @@ export interface SlideTransition {
   to: SlideKeyframe
   /** Ajoute une perspective au conteneur, nécessaire aux rotations 3D. */
   perspective?: boolean
+  /** Mécanique propre, que deux états de couche ne suffisent pas à décrire (voir
+   *  slideTransitionRunner). `from` et `to` sont alors vides. */
+  kind?: 'morph' | 'iris' | 'curtain' | 'mosaic' | 'cube' | 'panel'
+  /** Conseil d'emploi, montré à l'utilisateur et lu par l'IA. */
+  hint?: string
 }
 
 // ── Échappatoire typée pour les composants génériques (panneau de propriétés) ──

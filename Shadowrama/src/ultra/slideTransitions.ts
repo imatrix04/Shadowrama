@@ -95,7 +95,39 @@ export const SLIDE_TRANSITIONS: SlideTransition[] = [
     from: { opacity: 0, xPercent: -60, rotateZ: -8, scale: 0.9 },
     to: { opacity: 0, xPercent: 70, rotateZ: 8, scale: 0.9 },
   },
+  {
+    id: 'morph',
+    label: 'Morphing',
+    tier: 'ultra',
+    kind: 'morph',
+    duration: 1,
+    ease: 'power3.inOut',
+    from: {},
+    to: {},
+    hint: "Les éléments communs aux deux diapositives (même texte, même image, titres, formes proches) glissent et se transforment. Le plus simple : dupliquer une diapositive, puis déplacer, agrandir ou recolorer ses blocs.",
+  },
+  { id: 'iris', label: 'Iris', tier: 'ultra', kind: 'iris', duration: 0.9, ease: 'power2.inOut', from: {}, to: {} },
+  { id: 'curtain', label: 'Rideau', tier: 'ultra', kind: 'curtain', duration: 1, ease: 'power3.inOut', from: {}, to: {} },
+  { id: 'mosaic', label: 'Mosaïque', tier: 'ultra', kind: 'mosaic', duration: 1, ease: 'none', from: {}, to: {} },
+  { id: 'cube', label: 'Cube', tier: 'ultra', kind: 'cube', duration: 1, ease: 'power2.inOut', from: {}, to: {}, perspective: true },
+  {
+    id: 'panel',
+    label: 'Volet de couleur',
+    tier: 'ultra',
+    kind: 'panel',
+    duration: 1.1,
+    ease: 'power3.inOut',
+    from: {},
+    to: {},
+    hint: "Aux couleurs d'accent du thème.",
+  },
 ]
+
+/**
+ * Part de la transition écoulée quand les blocs commencent à entrer, pour celles
+ * qui dévoilent la diapositive peu à peu : attendre la fin montrerait un fond vide.
+ */
+export const EARLY_ENTRANCE = 0.55
 
 const BY_ID = new Map(SLIDE_TRANSITIONS.map(t => [t.id, t]))
 

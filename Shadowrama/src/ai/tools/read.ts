@@ -83,7 +83,7 @@ export function reference(ctx: ToolContext) {
         // Sans ce repère, le modèle pose un effet « lettre par lettre » sur une forme, où rien n'est découpé.
         ...(p.split && { onlyFor: ['text', 'title'] }),
       })),
-    slideTransitions: availableTransitions(ctx.ultra).map(t => ({ id: t.id, label: t.label, seconds: t.duration })),
+    slideTransitions: availableTransitions(ctx.ultra).map(t => ({ id: t.id, label: t.label, seconds: t.duration, ...(t.hint && { note: t.hint }) })),
     numbering: {
       tool: 'set_numbering',
       formats: NUMBERING_FORMATS.map(f => ({ id: f.value, example: f.label })),

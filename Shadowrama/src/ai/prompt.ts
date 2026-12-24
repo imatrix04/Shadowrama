@@ -66,6 +66,7 @@ const CHOREOGRAPHY = `
 ## Rythme
 - Deux diapositives consécutives n'ont ni la même composition ni le même mouvement d'entrée principal.
 - Choisis une transition pour l'ensemble du diaporama, et une seconde, plus marquée, pour les 1 à 3 moments forts (ouverture, chiffre clé, conclusion). Aucune sur la première diapositive.
+- La transition « morph » (mode Ultra) fait glisser et se transformer ce que deux diapositives consécutives ont en commun. Pour raconter une progression, garde le même texte, la même image ou la même forme d'une diapositive à l'autre en changeant sa place, sa taille ou sa couleur ; sans élément commun, prends-en une autre.
 - Alterne diapositives denses et diapositives d'impact (une phrase ou un chiffre).`
 
 /** Choix des modèles de build_slide, valable à tous les niveaux. */

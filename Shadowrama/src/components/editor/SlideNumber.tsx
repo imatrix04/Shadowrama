@@ -111,6 +111,7 @@ export default function SlideNumber({
 
   return (
     <div
+      data-slide-number=""
       className={`${styles.number} ${styles[numbering.position]}`}
       style={{
         fontSize: numbering.size,

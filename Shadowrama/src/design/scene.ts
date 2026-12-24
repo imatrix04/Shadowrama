@@ -61,7 +61,9 @@ export function sceneTransition(stage: Stage): Slide['transition'] {
   if (stage.index === 0) return undefined
   if (stage.level === 'sobre') return { preset: 'fade' }
   if (!stage.ultra) return { preset: stage.strong ? 'zoom' : 'slide' }
-  return { preset: stage.strong ? stage.theme.transitions.strong : stage.theme.transitions.main }
+  if (stage.strong) return { preset: stage.theme.transitions.strong }
+  // Titres et cartes sont à des places voisines d'un modèle à l'autre : ils se transforment.
+  return { preset: stage.level === 'spectaculaire' ? 'morph' : stage.theme.transitions.main }
 }
 
 /** Rôle d'un bloc dans la mise en scène. */

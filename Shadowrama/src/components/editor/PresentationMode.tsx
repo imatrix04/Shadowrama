@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
+import { flushSync } from 'react-dom'
 import { useBlockAnimation } from '../../hooks/useBlockAnimation'
 import type { Slide, SlideNumbering, BlockData } from '../../types'
 import { BLOCKS_REGISTRY } from '../../blocks'
@@ -6,8 +7,11 @@ import { EffectLayer } from '../../ultra/effects'
 import { viewBlock } from '../../ultra/effectStyle'
 import { buildTimeline, exitRestVars } from '../../ultra/timeline'
 import { getPreset, presetDuration } from '../../ultra/presets'
-import { getSlideTransition, transitionDuration } from '../../ultra/slideTransitions'
+import { EARLY_ENTRANCE, getSlideTransition, transitionDuration } from '../../ultra/slideTransitions'
 import { runSlideTransition } from '../../ultra/slideTransitionRunner'
+import { matchBlocks } from '../../ultra/morph'
+import type { MorphPair } from '../../ultra/morph'
+import { resolveTheme } from '../../design/themes'
 import { getSlideBackgroundStyle, getSlideParticles } from '../../ultra/slideBackground'
 import floatStyles from './BlockFloat.module.css'
 import styles from './PresentationMode.module.css'
@@ -28,9 +32,10 @@ interface Props {
 }
 
 /** Temps nécessaire pour que toutes les sorties d'une diapositive s'achèvent. */
-function exitDuration(slide: Slide): number {
+function exitDuration(slide: Slide, staying: ReadonlySet<number>): number {
   let longest = 0
   for (const block of slide.blocks) {
+    if (staying.has(block.id)) continue
     const settings = block.motion?.out
     const preset = getPreset(settings?.preset)
     if (!settings || !preset) continue
@@ -39,17 +44,34 @@ function exitDuration(slide: Slide): number {
   return longest
 }
 
+const NONE: ReadonlySet<number> = new Set()
+
+/** Arrivée par une transition qui laisse entrer les blocs avant sa fin. */
+interface Arrival {
+  /** Morphing seulement. */
+  pairs: MorphPair[] | null
+  /** Blocs déjà en place : ils ne rejouent pas leur entrée. */
+  ids: ReadonlySet<number>
+  /** Attente des autres. Reste la même une fois la transition finie : la changer relancerait leur entrée. */
+  delay: number
+}
+
 const CONTROLS_REVEAL_ZONE_PX = 80
 const CONTROLS_HIDE_DELAY_MS = 1500
 
+/** Diapositive telle qu'elle s'affiche dans ce mode. */
+const viewSlide = (slide: Slide, ultra: boolean): Slide => ({ ...slide, blocks: slide.blocks.map(b => viewBlock(b, ultra)) })
+
 // Petit composant wrapper qui applique le hook par bloc
-function AnimatedBlockWrapper({ block, isActive, exiting, animate = true, entranceDelay = 0, ultra, autoRun }: {
+function AnimatedBlockWrapper({ block, isActive, exiting, animate = true, still = false, entranceDelay = 0, ultra, autoRun }: {
   autoRun?: boolean
   block: BlockData
   isActive: boolean
   exiting: boolean
   /** false = couche sortante figée, ne rejoue ni entrée ni sortie */
   animate?: boolean
+  /** Le bloc passe d'une diapositive à l'autre par morphing : ni entrée, ni pose de sortie. */
+  still?: boolean
   /** délai ajouté à l'entrée, le temps que la transition de diapo se termine */
   entranceDelay?: number
   /** Transmis aux blocs qui ont un rendu Ultra propre (carrousel). */
@@ -68,11 +90,11 @@ function AnimatedBlockWrapper({ block, isActive, exiting, animate = true, entran
   const motionOut = block.motion?.out
   // L'état de repos est communiqué au hook : sans lui, GSAP terminerait sur une
   // opacité de 1 et une rotation nulle, effaçant les réglages du bloc.
-  useBlockAnimation(ref, motionIn ? undefined : block.animation, isActive, { opacity, rotation }, !animate, entranceDelay)
+  useBlockAnimation(ref, motionIn || still ? undefined : block.animation, isActive, { opacity, rotation }, !animate, entranceDelay)
 
   useEffect(() => {
     const el = ref.current
-    if (!el) return
+    if (!el || (still && !exiting)) return
 
     if (!animate) {
       if (motionOut) {
@@ -97,7 +119,7 @@ function AnimatedBlockWrapper({ block, isActive, exiting, animate = true, entran
       built.timeline.kill()
       built.cleanup()
     }
-  }, [motionIn, motionOut, exiting, isActive, opacity, rotation, animate, entranceDelay])
+  }, [motionIn, motionOut, exiting, isActive, opacity, rotation, animate, still, entranceDelay])
 
   const BlockComponent = BLOCKS_REGISTRY[block.type]
   if (!BlockComponent) return null
@@ -109,6 +131,7 @@ function AnimatedBlockWrapper({ block, isActive, exiting, animate = true, entran
   return (
     <div
       ref={ref}
+      data-block-id={block.id}
       className={styles.blockWrapper}
       style={{
         left: block.x, top: block.y, width: block.width, height: block.height,
@@ -136,7 +159,9 @@ function AnimatedBlockWrapper({ block, isActive, exiting, animate = true, entran
                 autoRun={animate ? autoRun : undefined}
                 // La couche sortante (`animate` faux) reste inerte : une page web
                 // y serait rechargée le temps d'une transition.
-                mode={animate ? 'present' : undefined}
+                //
+                // Un graphique arrivé par morphing est déjà dessiné.
+                mode={animate && !(still && block.type === 'chart') ? 'present' : undefined}
                 onStartEdit={() => {}}
                 onStopEdit={() => {}}
               />
@@ -157,6 +182,10 @@ export default function PresentationMode({ slides, numbering, onClose, ultra, au
   // Pendant une transition, la diapositive sortante reste montée en même temps
   // que l'entrante : les deux couches s'animent en sens inverse.
   const [outgoing, setOutgoing] = useState<number | null>(null)
+  /** Blocs qui restent affichés pendant les sorties, car le morphing va les emporter. */
+  const [staying, setStaying] = useState<ReadonlySet<number>>(NONE)
+  const [arrival, setArrival] = useState<Arrival | null>(null)
+  const backdropRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
   const outgoingRef = useRef<HTMLDivElement>(null)
   const incomingRef = useRef<HTMLDivElement>(null)
@@ -207,14 +236,21 @@ export default function PresentationMode({ slides, numbering, onClose, ultra, au
     // et les séquences, qui sont eux aussi neutralisés.
     const usable = transition && (ultra || transition.tier === 'basic') ? transition : undefined
 
+    const seconds = usable ? transitionDuration(usable, settings?.speed ?? 1) : 0
+    const pairs = usable?.kind === 'morph' ? matchBlocks(viewSlide(slides[current], ultra), viewSlide(slides[index], ultra)) : null
+    const kept = pairs ? new Set(pairs.map(p => p.from)) : NONE
+
+    // Rendu synchrone : la transition démarre avant que l'écran ne montre la
+    // nouvelle diapositive déjà en place.
     const startTransition = () => {
-      if (!usable || usable.duration <= 0) {
+      flushSync(() => {
+        setExiting(false)
+        setArrival(usable?.kind ? { pairs, ids: new Set(pairs?.map(p => p.to)), delay: seconds * EARLY_ENTRANCE } : null)
+        setStaying(kept)
+        if (seconds > 0) setOutgoing(current)
         setCurrent(index)
-        return
-      }
-      const seconds = transitionDuration(usable, settings?.speed ?? 1)
-      setOutgoing(current)
-      setCurrent(index)
+      })
+      if (seconds <= 0) return
       transitionTimer.current = setTimeout(() => {
         transitionTimer.current = null
         setOutgoing(null)
@@ -226,16 +262,16 @@ export default function PresentationMode({ slides, numbering, onClose, ultra, au
     // Sans ça, revenir en arrière (ex: pour répondre à une question) oblige
     // à subir toute la sortie de la diapo courante avant de basculer.
     const goingForward = index > current
-    const wait = ultra && goingForward ? exitDuration(slides[current]) : 0
+    const wait = ultra && goingForward ? exitDuration(slides[current], kept) : 0
     if (wait <= 0) {
       startTransition()
       return
     }
 
+    setStaying(kept)
     setExiting(true)
     exitTimer.current = setTimeout(() => {
       exitTimer.current = null
-      setExiting(false)
       startTransition()
     }, wait * 1000)
   }, [current, slides, ultra])
@@ -245,16 +281,22 @@ export default function PresentationMode({ slides, numbering, onClose, ultra, au
     if (outgoing === null) return
     const settings = slides[current]?.transition
     const transition = getSlideTransition(settings?.preset)
-    if (!transition || !outgoingRef.current || !incomingRef.current) return
+    if (!transition || !stageRef.current || !outgoingRef.current || !incomingRef.current) return
 
-    const tween = runSlideTransition({
+    const accents = resolveTheme(slides[current].theme)?.colors
+    const running = runSlideTransition({
+      stage: stageRef.current,
       outgoing: outgoingRef.current,
       incoming: incomingRef.current,
       transition,
       speed: settings?.speed ?? 1,
+      colors: accents && [accents.accent, accents.accent2],
+      morph: arrival?.pairs ? {
+        from: viewSlide(slides[outgoing], ultra), to: viewSlide(slides[current], ultra), pairs: arrival.pairs, backdrop: backdropRef.current,
+      } : undefined,
     })
-    return () => { tween.kill() }
-  }, [outgoing, current, slides])
+    return running.finish
+  }, [outgoing, current, slides, arrival, ultra])
 
   // Une transition en cours ne doit pas survivre à la fermeture.
   useEffect(() => () => {
@@ -329,8 +371,10 @@ export default function PresentationMode({ slides, numbering, onClose, ultra, au
   ? transitionDuration(usableActiveTransition, transitionSettings?.speed ?? 1)
   : 0
 
+  const morphing = outgoing !== null && !!arrival?.pairs
+
   /** Blocs d'une couche, triés par profondeur. */
-  const renderBlocks = (source: typeof slide, active: boolean, isExiting: boolean, animate = true, entranceDelay = 0) =>
+  const renderBlocks = (source: typeof slide, active: boolean, isExiting: boolean, animate = true, entranceDelay = 0, still = NONE) =>
   source.blocks
     .slice()
     .sort((a, b) => (a.zIndex ?? 0) - (b.zIndex ?? 0))
@@ -339,8 +383,9 @@ export default function PresentationMode({ slides, numbering, onClose, ultra, au
         key={block.id}
         block={viewBlock(block, ultra)}
         isActive={active}
-        exiting={isExiting}
+        exiting={isExiting && !staying.has(block.id)}
         animate={animate}
+        still={still.has(block.id)}
         entranceDelay={entranceDelay}
         ultra={ultra}
         autoRun={auto}
@@ -376,7 +421,10 @@ export default function PresentationMode({ slides, numbering, onClose, ultra, au
                   settings={getSlideParticles(outgoingSlide.background, ultra)}
                   interactive={false}
                 />
-                {renderBlocks(outgoingSlide, true, false, false)}
+                {morphing && (
+                  <div ref={backdropRef} className={styles.morphBackdrop} style={getSlideBackgroundStyle(slide.background, ultra).style} />
+                )}
+                {renderBlocks(outgoingSlide, true, false, false, 0, staying)}
                 <SlideNumber
                   index={slides.indexOf(outgoingSlide)}
                   total={slides.length}
@@ -395,11 +443,12 @@ export default function PresentationMode({ slides, numbering, onClose, ultra, au
                 // ainsi leur séquence d'entrée sur la nouvelle diapositive.
                 key={slide.id}
                 ref={incomingRef}
-                className={`${styles.slide} ${bg.animated ? styles.slideBgAnimated : ''}`}
-                style={bg.style}
+                className={`${styles.slide} ${bg.animated && !morphing ? styles.slideBgAnimated : ''}`}
+                // Pendant un morphing, son fond est joué par la couche sortante (voir morphBackdrop).
+                style={morphing ? { backgroundColor: 'transparent' } : bg.style}
               >
                 <ParticleLayer settings={getSlideParticles(slide.background, ultra)} interactive />
-                {renderBlocks(slide, true, exiting, true, transitionSeconds)}
+                {renderBlocks(slide, true, exiting, true, arrival ? arrival.delay : transitionSeconds, arrival?.ids)}
                 <SlideNumber
                   index={current}
                   total={slides.length}
@@ -407,7 +456,7 @@ export default function PresentationMode({ slides, numbering, onClose, ultra, au
                   background={slide.background}
                   ultra={ultra}
                   playKey={1}
-                  entranceDelay={transitionSeconds}
+                  entranceDelay={arrival ? arrival.delay : transitionSeconds}
                 />
               </div>
             )

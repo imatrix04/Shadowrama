@@ -61,6 +61,15 @@
   pointer-events: none; /* les clics passent au wrapper pour la navigation */
 }
 
+/* Fond de la diapositive d'arrivée pendant un morphing : au-dessus du fond et des
+   particules de celle qui part, sous ses blocs. */
+.morphBackdrop {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background-color: var(--slide-bg);
+}
+
 .blockWrapper {
   position: absolute;
   pointer-events: none;

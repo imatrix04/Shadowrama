@@ -75,7 +75,7 @@ export default function TransitionPanel({ slideIndex, current, ultra, onChange }
               aria-pressed={active}
               title={active ? `${t.label} — cliquer pour retirer` : t.label}
             >
-              <span className={`${styles.motionPreview} ${styles.motionPreviewWide}`}>
+              <span className={`${styles.motionPreview} ${styles.motionPreviewWide}`} data-kind={t.kind}>
                 <span className={styles.motionChip} />
               </span>
               <span className={styles.motionCardName}>{t.label}</span>
@@ -93,6 +93,8 @@ export default function TransitionPanel({ slideIndex, current, ultra, onChange }
               retirer
             </button>
           </div>
+
+          {selected.hint && <p className={styles.subtle}>{selected.hint}</p>}
 
           <div className={styles.sliderBlock}>
             <div className={styles.sliderHead}>

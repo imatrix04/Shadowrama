@@ -567,8 +567,21 @@ function transitionXml(slide: Slide, ultra: boolean, w: SlideWriter): string {
   const def = getSlideTransition(settings?.preset)
   if (!settings || !def || def.id === 'none' || !(ultra || def.tier === 'basic')) return ''
 
+  const spd = (settings.speed ?? 1) >= 1.5 ? 'fast' : (settings.speed ?? 1) <= 0.67 ? 'slow' : 'med'
+  // Transitions récentes de PowerPoint : les versions qui ne les connaissent pas lisent le fondu.
+  const modern = (prefix: string, uri: string, effect: string) =>
+    '<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">'
+    + `<mc:Choice xmlns:${prefix}="${uri}" Requires="${prefix}"><p:transition spd="${spd}">${effect}</p:transition></mc:Choice>`
+    + `<mc:Fallback><p:transition spd="${spd}"><p:fade/></p:transition></mc:Fallback></mc:AlternateContent>`
+
   let effect: string
   switch (def.id) {
+    case 'morph': return modern('p159', 'http://schemas.microsoft.com/office/powerpoint/2015/09/main', '<p159:morph option="byObject"/>')
+    case 'cube': return modern('p14', NS.p14, '<p14:prism/>')
+    case 'iris': effect = '<p:circle/>'; break
+    case 'curtain': effect = '<p:split orient="vert" dir="out"/>'; break
+    case 'mosaic': effect = '<p:dissolve/>'; break
+    case 'panel': effect = '<p:wipe dir="r"/>'; break
     case 'fade': effect = '<p:fade/>'; break
     case 'slide': effect = '<p:push dir="l"/>'; break
     case 'slide-up': effect = '<p:push dir="u"/>'; break
@@ -577,8 +590,6 @@ function transitionXml(slide: Slide, ultra: boolean, w: SlideWriter): string {
       w.note(`Transition « ${def.label} » sans équivalent PowerPoint : remplacée par un fondu.`)
       effect = '<p:fade/>'
   }
-  const speed = settings.speed ?? 1
-  const spd = speed >= 1.5 ? 'fast' : speed <= 0.67 ? 'slow' : 'med'
   return `<p:transition spd="${spd}">${effect}</p:transition>`
 }
 
