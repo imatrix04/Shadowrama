@@ -2,22 +2,25 @@
 // l'API Anthropic (blocs texte / appel d'outil / résultat d'outil) : le
 // processus principal le traduit pour les autres fournisseurs (electron/ai.ts).
 
-export type Provider = 'anthropic' | 'openai'
+export type Provider = 'anthropic' | 'openai' | 'meta'
 
 export const PROVIDER_LABELS: Record<Provider, string> = {
   anthropic: 'Anthropic (Claude)',
   openai: 'OpenAI',
+  meta: 'Meta (Muse)',
 }
 
 export const PROVIDER_ORGS: Record<Provider, string> = {
   anthropic: 'Anthropic',
   openai: 'OpenAI',
+  meta: 'Meta',
 }
 
 /** Où créer une clé : affiché dans l'écran de configuration. */
 export const PROVIDER_KEY_URLS: Record<Provider, string> = {
   anthropic: 'https://console.anthropic.com/settings/keys',
   openai: 'https://platform.openai.com/api-keys',
+  meta: 'https://dev.meta.ai/',
 }
 
 export type ContentBlock =

@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { EFFORT_LEVELS, PROVIDER_ORGS } from '../../ai/types'
-import type { Effort } from '../../ai/types'
+import type { Effort, Provider } from '../../ai/types'
 import type { Attachment, Usage } from '../../ai/types'
 import { useAISettings } from '../../ai/useAISettings'
 import type { ChatItem } from '../../ai/useAIAssistant'
@@ -47,7 +47,7 @@ interface Props {
   onDraftChange: (value: string) => void
   onAttach: (files: File[]) => void
   onRemoveAttachment: (id: number) => void
-  onSend: (text: string, provider: 'anthropic' | 'openai') => void
+  onSend: (text: string, provider: Provider) => void
   onStop: () => void
   onClear: () => void
   onClose: () => void

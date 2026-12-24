@@ -20,7 +20,7 @@ import { promises as fs } from 'fs'
  * partent les données (pas de redirection possible vers un autre serveur).
  */
 
-export type Provider = 'anthropic' | 'openai'
+export type Provider = 'anthropic' | 'openai' | 'meta'
 
 type ContentBlock =
   | { type: 'text'; text: string }
@@ -89,11 +89,12 @@ export interface PublicSettings {
   secureStorage: boolean
 }
 
-const PROVIDERS: Provider[] = ['anthropic', 'openai']
+const PROVIDERS: Provider[] = ['anthropic', 'openai', 'meta']
 
 const DEFAULT_MODELS: Record<Provider, string> = {
   anthropic: 'claude-sonnet-5-5',
   openai: 'gpt-4.1',
+  meta: 'muse-spark-1.3',
 }
 
 // La réflexion du modèle compte dans cette limite : trop basse, elle coupe la réponse.
@@ -118,7 +119,7 @@ function defaults(): StoredSettings {
     models: { ...DEFAULT_MODELS },
     effort: DEFAULT_EFFORT,
     webSearch: false,
-    consent: { anthropic: false, openai: false },
+    consent: { anthropic: false, openai: false, meta: false },
     keys: {},
   }
 }
@@ -163,7 +164,7 @@ function toPublic(settings: StoredSettings): PublicSettings {
     effort: settings.effort,
     webSearch: settings.webSearch,
     consent: settings.consent,
-    hasKey: { anthropic: !!settings.keys.anthropic, openai: !!settings.keys.openai },
+    hasKey: { anthropic: !!settings.keys.anthropic, openai: !!settings.keys.openai, meta: !!settings.keys.meta },
     secureStorage: secureStorageAvailable(),
   }
 }
@@ -231,6 +232,19 @@ function openAiEffort(model: string, effort: Effort): Record<string, unknown> {
   if (!OPENAI_REASONING_MODELS.test(model)) return {}
   // OpenAI n'a que trois niveaux courants : « très élevé » devient « élevé ».
   return { reasoning_effort: effort === 'xhigh' ? 'high' : effort }
+}
+
+/**
+ * API « chat completions » : OpenAI et Meta (Muse) parlent le même format. Seuls
+ * changent l'adresse et le réglage de la réflexion.
+ */
+const CHAT_APIS: Record<Exclude<Provider, 'anthropic'>, {
+  url: string
+  effort: (model: string, effort: Effort) => Record<string, unknown>
+}> = {
+  openai: { url: 'https://api.openai.com/v1/chat/completions', effort: openAiEffort },
+  // Tous les modèles Muse raisonnent et acceptent nos quatre niveaux tels quels.
+  meta: { url: 'https://api.meta.ai/v1/chat/completions', effort: (_model, effort) => ({ reasoning_effort: effort }) },
 }
 
 // ── Flux (streaming) ─────────────────────────────────────────────────────────
@@ -429,10 +443,11 @@ function toOpenAiMessages(system: string, messages: WireMessage[]): unknown[] {
   return out
 }
 
-async function callOpenAi(
+async function callChatCompletions(
+  api: (typeof CHAT_APIS)[keyof typeof CHAT_APIS],
   key: string, model: string, effort: Effort, req: TurnRequest, signal: AbortSignal, hooks: StreamHooks,
 ): Promise<TurnResult> {
-  const response = await fetch('https://api.openai.com/v1/chat/completions', {
+  const response = await fetch(api.url, {
     method: 'POST',
     signal,
     headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
@@ -442,7 +457,7 @@ async function callOpenAi(
       stream: true,
       // Sans cette option, le flux ne dit jamais combien de tokens ont été consommés.
       stream_options: { include_usage: true },
-      ...openAiEffort(model, effort),
+      ...api.effort(model, effort),
       messages: toOpenAiMessages(req.system, req.messages),
       tools: req.tools.map(t => ({
         type: 'function',
@@ -511,7 +526,7 @@ async function callOpenAi(
     content.push({ type: 'tool_use', id: call.id, name: call.name, input })
   }
   const stopReason = finish === 'tool_calls' ? 'tool_use' : finish === 'length' ? 'max_tokens' : 'end'
-  // OpenAI compte les tokens en cache DANS prompt_tokens : on les en retire.
+  // Les tokens en cache sont comptés DANS prompt_tokens : on les en retire.
   const usage: Usage = {
     input: Math.max(0, promptTokens - cached),
     output: completionTokens,
@@ -620,7 +635,7 @@ export function registerAiHandlers(getMainWindow: () => BrowserWindow | null) {
       const model = settings.models[req.provider]
       return req.provider === 'anthropic'
         ? await callAnthropic(key, model, settings.effort, settings.webSearch, req, controller.signal, hooks)
-        : await callOpenAi(key, model, settings.effort, req, controller.signal, hooks)
+        : await callChatCompletions(CHAT_APIS[req.provider], key, model, settings.effort, req, controller.signal, hooks)
     } catch (err) {
       if (controller.signal.aborted) {
         const timedOut = (controller.signal.reason as Error | undefined)?.message === 'timeout'
