@@ -1,5 +1,6 @@
 import gsap from 'gsap'
 import type { Keyframe, MotionPreset, MotionSettings } from '../types'
+import { findNumber } from '../utils/countUp'
 import { getPreset, resolvePreset } from './presets'
 
 /** État de repos du bloc, à ne jamais écraser (voir useBlockAnimation). */
@@ -119,6 +120,66 @@ export interface BuiltTimeline {
   cleanup: () => void
 }
 
+/** Trace une icône trait après trait. Null si le bloc n'a rien à tracer. */
+function drawStrokes(target: HTMLElement, preset: MotionPreset, { settings, rest }: BuildOptions, speed: number): BuiltTimeline | null {
+  const strokes = [...target.querySelectorAll<SVGPathElement>('[data-draw]')]
+  if (strokes.length === 0) return null
+  const { duration, ease } = preset.steps[0]
+  const total = duration / speed
+  const each = strokes.length === 1 ? total : total * 0.6
+  const gap = strokes.length === 1 ? 0 : (total - each) / (strokes.length - 1)
+
+  gsap.set(target, toTweenVars(preset.from, rest))
+  // Chaque tracé vaut 1 de long (pathLength). Le tiret dépasse un peu : à 1 pile,
+  // un arrondi de calcul laisserait un trou au bout du trait.
+  for (const s of strokes) Object.assign(s.style, { strokeDasharray: '1.02 1.02', strokeDashoffset: '1.02', opacity: '0' })
+  const timeline = gsap.timeline({ delay: settings.delay ?? 0 })
+  timeline.set(target, { opacity: rest.opacity }, 0)
+  strokes.forEach((s, i) => {
+    // Masqué jusqu'à son tour : un trait de longueur nulle montre déjà ses bouts ronds.
+    timeline.set(s, { opacity: 1 }, i * gap)
+    timeline.to(s, { strokeDashoffset: 0, duration: each, ease }, i * gap)
+  })
+  return {
+    timeline,
+    cleanup: () => { for (const s of strokes) Object.assign(s.style, { strokeDasharray: '', strokeDashoffset: '', opacity: '' }) },
+  }
+}
+
+/** Fait défiler un nombre de zéro à sa valeur. Null si le texte n'en contient pas. */
+function countUp(target: HTMLElement, preset: MotionPreset, { settings, rest, textElement }: BuildOptions, speed: number): BuiltTimeline | null {
+  const number = textElement && findNumber(textElement.innerText)
+  if (!textElement || !number) return null
+  const original = textElement.innerHTML
+  const { duration, ease } = preset.steps[0]
+  const state = { value: 0 }
+  const draw = () => { textElement.textContent = number.at(state.value) }
+
+  gsap.set(target, toTweenVars(preset.from, rest))
+  // Chiffres de même largeur : le nombre ne tremble pas en défilant. Ils sont un peu
+  // plus larges, donc on y renonce si le texte n'y tient plus.
+  const { style } = textElement
+  const height = textElement.offsetHeight
+  const { whiteSpace } = style
+  style.fontVariantNumeric = 'tabular-nums'
+  if (textElement.offsetHeight !== height) style.fontVariantNumeric = ''
+  // Un texte d'une ligne le reste, même quand une valeur intermédiaire est plus large.
+  style.whiteSpace = 'nowrap'
+  if (textElement.offsetHeight !== height) style.whiteSpace = whiteSpace
+  draw()
+  const timeline = gsap.timeline({ delay: settings.delay ?? 0 })
+  timeline.to(target, { opacity: rest.opacity, duration: 0.3 / speed }, 0)
+  timeline.to(state, { value: number.value, duration: duration / speed, ease, onUpdate: draw }, 0)
+  return {
+    timeline,
+    cleanup: () => {
+      textElement.innerHTML = original
+      style.fontVariantNumeric = ''
+      style.whiteSpace = whiteSpace
+    },
+  }
+}
+
 /**
  * Construit une timeline GSAP à partir d'un preset.
  *
@@ -131,6 +192,10 @@ export function buildTimeline(target: HTMLElement, options: BuildOptions): Built
   const preset = resolvePreset(base, options.settings)
 
   const speed = options.settings.speed && options.settings.speed > 0 ? options.settings.speed : 1
+
+  const special = preset.kind === 'draw' ? drawStrokes(target, preset, options, speed)
+    : preset.kind === 'count' ? countUp(target, preset, options, speed) : null
+  if (special) return special
 
   let cleanup = () => {}
   let animated: HTMLElement | HTMLElement[] = target

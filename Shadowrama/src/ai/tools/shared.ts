@@ -1,4 +1,5 @@
 import { getBlockProperties } from '../../blocks'
+import { ICONS, isIconId } from '../../blocks/iconArt'
 import type { Features } from '../../hooks/useFeatures'
 import type { BlockData, BlockProperty, ChartDatum, Slide, SlideNumbering } from '../../types'
 import { MAX_CHART_DATA } from '../../utils/chart'
@@ -46,6 +47,7 @@ export const NUMBER_RANGES: Record<string, [number, number]> = {
   rotation: [-360, 360],
   opacity: [0, 1],
   lineHeight: [0.5, 4],
+  strokeWidth: [0.5, 6],
   letterSpacing: [-20, 100],
   animSeconds: [0.1, 10],
   animDelay: [0, 10],
@@ -252,6 +254,10 @@ export function validateProps(type: string, rawProps: unknown): Partial<BlockDat
         out[key] = value
         break
       }
+      case 'icon':
+        if (!isIconId(value)) fail(`\`${key}\` doit valoir l'une de ces valeurs : ${ICONS.map(i => i.id).join(', ')}.`)
+        out[key] = value
+        break
       case 'boolean':
         if (typeof value !== 'boolean') fail(`\`${key}\` doit être vrai ou faux.`)
         out[key] = value

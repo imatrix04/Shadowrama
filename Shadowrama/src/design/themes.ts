@@ -33,6 +33,8 @@ export interface Theme {
   /** Arrondi des cartes, en px. */
   radius: number
   /** Ambiance (id de PARTICLE_PRESETS) et retouches ; les couleurs viennent de la palette. */
+  /** Trait dessiné sous les grands titres ; soulignement simple par défaut. */
+  doodle?: string
   particles: { preset: string; tweak?: Partial<ParticleSettings> }
   /** Fond vivant, aux couleurs d'accent ; grain de 0 à 1. */
   living?: { kind: LivingKind; grain?: number }
@@ -63,6 +65,7 @@ export const THEMES: Theme[] = [
     id: 'braise', label: 'Braise', mood: 'énergie, sport, défi, discours mobilisateur', dark: true,
     colors: { bg: '#1c0a0a', bgEnd: '#4a140d', surface: '#38150f', text: '#fff4ec', muted: '#e0b8a6', accent: '#ff8a3d', accent2: '#ffd166' },
     fonts: { title: 'Oswald', body: 'Lato' }, boldTitles: true, radius: 6,
+    doodle: 'trait-double',
     particles: { preset: 'braises' }, transitions: { main: 'swipe-tilt', strong: 'panel' },
     living: { kind: 'rays' },
     motions: { title: ['slide-overshoot', 'pop-punch'], item: ['wipe', 'drop-bounce'], hero: ['pop-punch'] },
@@ -71,6 +74,7 @@ export const THEMES: Theme[] = [
     id: 'ocean', label: 'Océan', mood: 'calme, confiance, santé, finance, environnement marin', dark: true,
     colors: { bg: '#06202f', bgEnd: '#0c4660', surface: '#0e3448', text: '#effaff', muted: '#a6cadb', accent: '#45d3f0', accent2: '#8ff0c8' },
     fonts: { title: 'Montserrat', body: 'Lato' }, boldTitles: true, radius: 20,
+    doodle: 'trait-vague',
     particles: { preset: 'bulles' }, transitions: { main: 'blur-cross', strong: 'iris' },
     living: { kind: 'waves' },
     motions: { title: ['wipe', 'words-up'], item: ['fade-up', 'fade-scale'], hero: ['fade-scale', 'blur-in'] },
@@ -103,6 +107,7 @@ export const THEMES: Theme[] = [
     id: 'tableau', label: 'Tableau noir', mood: 'cours, école, atelier, formation décontractée', dark: true,
     colors: { bg: '#1d2925', bgEnd: '#2b3b35', surface: '#2a3a34', text: '#f7f6ee', muted: '#c5cfc7', accent: '#ffe07a', accent2: '#ff9f8f' },
     fonts: { title: 'Caveat', body: 'Inter' }, boldTitles: true, radius: 8,
+    doodle: 'trait-double',
     particles: { preset: 'poussiere', tweak: { count: 50 } }, transitions: { main: 'slide', strong: 'flip-3d' },
     living: { kind: 'aurora', grain: 0.3 },
     motions: { title: ['type-chars', 'words-up'], item: ['slide-overshoot', 'fade-up'], hero: ['pop'] },
@@ -127,6 +132,7 @@ export const THEMES: Theme[] = [
     id: 'papier', label: 'Papier ancien', mood: 'histoire, littérature, patrimoine, récit', dark: false,
     colors: { bg: '#f5ecd9', bgEnd: '#e6d5b3', surface: '#fdf7ea', text: '#33261a', muted: '#66513b', accent: '#96391f', accent2: '#4f6135' },
     fonts: { title: 'IM Fell English', body: 'Merriweather' }, boldTitles: false, radius: 2,
+    doodle: 'trait-double',
     particles: { preset: 'poussiere', tweak: { count: 40, opacity: 0.35 } }, transitions: { main: 'fade', strong: 'flip-3d' },
     living: { kind: 'aurora', grain: 0.35 },
     motions: { title: ['blur-in', 'words-up'], item: ['fade-up'], hero: ['unfold', 'blur-in'] },
@@ -135,6 +141,7 @@ export const THEMES: Theme[] = [
     id: 'pastel', label: 'Pastel', mood: 'enfance, mariage, bien-être, ton doux et amical', dark: false,
     colors: { bg: '#fff3f5', bgEnd: '#e6e4ff', surface: '#ffffff', text: '#3a2a4a', muted: '#6b5a7d', accent: '#b8397a', accent2: '#5b52c9' },
     fonts: { title: 'Bricolage Grotesque', body: 'Lato' }, boldTitles: true, radius: 28,
+    doodle: 'trait-vague',
     particles: { preset: 'bulles', tweak: { count: 35, opacity: 0.4 } }, transitions: { main: 'zoom', strong: 'iris' },
     living: { kind: 'aurora' },
     motions: { title: ['pop', 'words-up'], item: ['pop', 'fade-up'], hero: ['pop'] },
@@ -143,6 +150,7 @@ export const THEMES: Theme[] = [
     id: 'solaire', label: 'Solaire', mood: 'fête, vacances, association, bonne nouvelle', dark: false,
     colors: { bg: '#fff6df', bgEnd: '#ffdcb0', surface: '#fffdf6', text: '#3a2208', muted: '#6e4d26', accent: '#c23b10', accent2: '#0c7181' },
     fonts: { title: 'Bricolage Grotesque', body: 'Inter' }, boldTitles: true, radius: 20,
+    doodle: 'trait-vague',
     particles: { preset: 'confettis', tweak: { count: 60 } }, transitions: { main: 'slide', strong: 'panel' },
     living: { kind: 'waves' },
     motions: { title: ['slide-overshoot', 'wave-chars'], item: ['pop', 'swing-down'], hero: ['pop-punch'] },

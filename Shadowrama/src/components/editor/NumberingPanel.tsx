@@ -94,7 +94,7 @@ export default function NumberingPanel({ numbering, ultra, onChange, onPreview }
   const patchFrom = (changes: Keyframe) => patchCustom({ from: { ...custom.from, ...changes } })
 
   const basicPresets = presetsForPhase('in', true).filter(p => p.tier === 'basic')
-  const ultraPresets = presetsForPhase('in', true).filter(p => p.tier === 'ultra')
+  const ultraPresets = presetsForPhase('in', true).filter(p => p.tier === 'ultra' && !p.only)
 
   const card = (id: string, label: string, active: boolean, style?: React.CSSProperties, isUltra = true) => (
     <div

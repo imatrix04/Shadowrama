@@ -893,6 +893,48 @@
   animation-name: demoKenburns;
 }
 
+.motionPreview[data-kind='draw'] .motionChip {
+  width: 34px;
+  height: 4px;
+  border-radius: 2px;
+  box-shadow: none;
+  animation-name: demoDraw;
+}
+
+.motionPreview[data-kind='count'] .motionChip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 18px;
+  background: none;
+  box-shadow: none;
+  color: var(--editor-text);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  animation: none;
+}
+
+.motionPreview[data-kind='count'] .motionChip::before {
+  content: '100';
+  animation: demoCount 2.2s ease-out infinite;
+}
+
+@keyframes demoDraw {
+  0%, 100% { clip-path: inset(0 100% 0 0); }
+  50%, 80% { clip-path: inset(0); }
+}
+
+@keyframes demoCount {
+  0% { content: '0'; }
+  10% { content: '38'; }
+  20% { content: '64'; }
+  30% { content: '82'; }
+  40% { content: '93'; }
+  50%, 100% { content: '100'; }
+}
+
 @keyframes demoShine {
   0%, 20% { background-position: 100% 0; }
   70%, 100% { background-position: 0 0; }

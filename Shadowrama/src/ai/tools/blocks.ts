@@ -112,6 +112,7 @@ export const blockTools: ToolFamily = {
       if (block.type === 'table' && !('textColor' in props)) {
         block.textColor = readableTextColor(slide.background, ctx.ultra)
       }
+      if (block.type === 'icon' && !('color' in props)) block.color = creamInkFor(slide.background, ctx.ultra)
       if (block.type === 'shape') {
         if (!('backgroundColor' in props)) block.backgroundColor = creamInkFor(slide.background, ctx.ultra)
         if (!('borderColor' in props)) block.borderColor = creamInkFor(slide.background, ctx.ultra, true)

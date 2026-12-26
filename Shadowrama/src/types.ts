@@ -6,7 +6,7 @@ export interface BlockProperty {
   key: string
   label: string
   type: 'text' | 'textarea' | 'number' | 'color' | 'select' | 'float' | 'file'
-      | 'shapePolygon' | 'boolean' | 'carouselItems' | 'url' | 'chartData' | 'tableData'
+      | 'shapePolygon' | 'icon' | 'boolean' | 'carouselItems' | 'url' | 'chartData' | 'tableData'
   options?: { label: string; value: string; /** Pile CSS pour afficher l'option dans sa propre police. */ fontFamily?: string }[]
   accept?: string
   /** Affiche le champ si la valeur du champ `key` vaut `value` ; `a|b` accepte plusieurs valeurs. */
@@ -162,8 +162,8 @@ export interface MotionPreset {
   origin?: [number, number]
   /** Mise en valeur : secondes de repos entre deux passages. */
   pause?: number
-  /** Mise en valeur à mécanique propre (voir ultra/emphasis). `steps` n'en donne que la durée. */
-  kind?: 'shine' | 'kenburns'
+  /** Mécanique propre (voir ultra/emphasis, et ultra/timeline pour les entrées). `steps` n'en donne que la durée. */
+  kind?: 'shine' | 'kenburns' | 'draw' | 'count'
   /** Types de blocs sur lesquels le mouvement a un effet. Absent = tous. */
   only?: string[]
 }
@@ -298,6 +298,15 @@ export interface ShapeBlockData extends BaseBlockData {
   borderWidth?: number
   /** Polygone dessiné à la main, utilisé quand `shape === 'grid'`. */
   customShape?: [number, number][]
+}
+
+/** Icône, ou trait dessiné à la main (voir blocks/iconArt). */
+export interface IconBlockData extends BaseBlockData {
+  type: 'icon'
+  icon: string
+  color?: string
+  /** 0.5 à 6, 2 par défaut. */
+  strokeWidth?: number
 }
 
 export interface TextBlockData extends BaseBlockData {
@@ -456,6 +465,7 @@ export interface TableBlockData extends BaseBlockData {
 export type BlockData =
   | ImageBlockData
   | ShapeBlockData
+  | IconBlockData
   | TextBlockData
   | TitleBlockData
   | CarouselBlockData
@@ -579,6 +589,27 @@ export interface ParticleSettings {
   /** Teint l'image avec les couleurs des particules (utile pour un pictogramme
    *  blanc ou noir). Sinon l'image garde ses propres couleurs. */
   imageTint?: boolean
+  /** Profondeur, 0–1 : les particules proches sont plus grosses, plus vives et suivent davantage le curseur. */
+  depth?: number
+  /** Les particules jaillissent du centre à l'arrivée sur la diapositive. */
+  burst?: boolean
+  /** Zones calmes, 0–1 : à quel point les particules s'effacent derrière les textes. */
+  quiet?: number
+  /** Traînée, 0–1 (0 = aucune). */
+  trail?: number
+  /** Mot ou icône que les particules viennent former. */
+  form?: ParticleForm
+}
+
+export interface ParticleForm {
+  kind: 'text' | 'icon'
+  /** Le mot, ou l'identifiant de l'icône. */
+  value: string
+  /** Centre, en fraction de la diapositive. */
+  x: number
+  y: number
+  /** Hauteur, en fraction de celle de la diapositive. */
+  size: number
 }
 
 export type LivingKind = 'aurora' | 'waves' | 'rays' | 'grid'

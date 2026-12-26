@@ -1,5 +1,5 @@
 export type IconName =
-  | 'text' | 'title' | 'image' | 'shape' | 'carousel' | 'globe' | 'reload' | 'pin' | 'video' | 'pause' | 'clock' | 'chart' | 'table'
+  | 'text' | 'title' | 'image' | 'shape' | 'smile' | 'carousel' | 'globe' | 'reload' | 'pin' | 'video' | 'pause' | 'clock' | 'chart' | 'table'
   | 'slides' | 'chevronLeft' | 'chevronRight'
   | 'new' | 'save' | 'open' | 'export' | 'play' | 'undo' | 'redo'
   | 'ultra' | 'motion' | 'effects' | 'transition' | 'background' | 'palette'
@@ -275,6 +275,13 @@ const PATHS: Record<IconName, React.ReactNode> = {
       <path d="M10 4l1.6 4.4L16 10l-4.4 1.6L10 16l-1.6-4.4L4 10l4.4-1.6z" />
       <path d="M18 3v4M16 5h4" />
       <path d="M18 16v4M16 18h4" />
+    </>
+  ),
+  smile: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M8 14s1.5 2 4 2 4-2 4-2" />
+      <path d="M9 9.5h.01M15 9.5h.01" />
     </>
   ),
   send: <path d="M4 12l16-8-6 16-3-7z" />,

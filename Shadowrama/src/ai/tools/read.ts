@@ -1,4 +1,5 @@
 import { BLOCKS_CONFIG, getBlockProperties } from '../../blocks'
+import { ICONS } from '../../blocks/iconArt'
 import type { BlockData, ParticleSettings, Slide, SlideBackground } from '../../types'
 import { LIVING_BACKGROUNDS } from '../../ultra/livingBackground'
 import { PARTICLE_MOTIONS, PARTICLE_PRESETS, PARTICLE_SHAPES } from '../../ultra/particles'
@@ -75,6 +76,7 @@ export function reference(ctx: ToolContext) {
           .filter(p => !FORBIDDEN_PROPERTY_TYPES.has(p.type))
           .map(p => ({
             key: p.key, type: p.type,
+            ...(p.type === 'icon' && { values: ICONS.map(i => i.id) }),
             ...(p.options && { values: p.options.map(o => o.value) }),
             ...(NUMBER_RANGES[p.key] && { range: NUMBER_RANGES[p.key] }),
           })),

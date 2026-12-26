@@ -4,6 +4,7 @@ import {
 } from '../../ultra/particles'
 import { DEFAULT_LIVING, LIVING_BACKGROUNDS, MAX_LIVING_COLORS, livingColors, normalizeLiving } from '../../ultra/livingBackground'
 import { resolveTheme } from '../../design/themes'
+import { MAX_FORM_TEXT, MIN_FORM_PARTICLES, normalizeForm } from '../../ultra/particleForm'
 import { describeBackground, describeParticles } from './read'
 import {
   MAX_LINKED_PARTICLES, asColor, asImageAttachment, asNumber, asObject, fail,
@@ -91,6 +92,21 @@ export const backgroundTools: ToolFamily = {
           linkColor: { type: ['string', 'null'], description: 'Couleur des liens ; null = celle des particules.' },
           image: { type: 'integer', description: "Numéro d'une image jointe, utilisée comme motif des particules (remplace `shape`)." },
           imageTint: { type: 'boolean', description: 'Teinter ce motif avec `colors`.' },
+          depth: { type: 'number', description: 'Profondeur, 0 (plat) à 1 : plans proches et lointains, parallaxe au curseur.' },
+          quiet: { type: 'number', description: 'Effacement derrière les textes, 0 à 1. 0.8 conseillé dès qu\'il y a du texte.' },
+          trail: { type: 'number', description: 'Traînée derrière chaque particule, 0 à 1.' },
+          burst: { type: 'boolean', description: 'Les particules jaillissent du centre à l\'arrivée : pour un moment fort.' },
+          form: {
+            type: ['object', 'null'],
+            description: `Les particules se rassemblent pour former un mot court ou une icône ; null pour y renoncer. Prévois ${MIN_FORM_PARTICLES} à 300 particules de taille 2 à 3 et un espace sans autre bloc.`,
+            properties: {
+              text: { type: 'string', description: `Le mot, ${MAX_FORM_TEXT} caractères au plus.` },
+              icon: { type: 'string', description: 'Ou un id d\'icône (bloc icon dans get_reference, sauf les « trait-… »).' },
+              x: { type: 'number', description: 'Centre horizontal, 0 à 1.' },
+              y: { type: 'number', description: 'Centre vertical, 0 à 1.' },
+              size: { type: 'number', description: 'Hauteur, en part de celle de la diapositive, 0.1 à 1.' },
+            },
+          },
           mouse: { type: 'string', enum: PARTICLE_MOUSE_MODES.map(m => m.value), description: 'Réaction au curseur en présentation.' },
           mouseRadius: { type: 'number', description: "Rayon d'influence du curseur en px, 40 à 400." },
           mouseStrength: { type: 'number', description: 'Force de la réaction, 0.1 à 2.' },
@@ -244,6 +260,20 @@ export const backgroundTools: ToolFamily = {
       if (input.image !== undefined) {
         p.image = asImageAttachment(input.image, '`image`', ctx).key
         p.shape = 'image'
+      }
+      if (input.depth !== undefined) p.depth = asNumber(input.depth, '`depth`', 0, 1)
+      if (input.quiet !== undefined) p.quiet = asNumber(input.quiet, '`quiet`', 0, 1)
+      if (input.trail !== undefined) p.trail = asNumber(input.trail, '`trail`', 0, 1)
+      if (input.burst !== undefined) p.burst = flag(input.burst, '`burst`')
+      if (input.form === null) delete p.form
+      else if (input.form !== undefined) {
+        const f = asObject(input.form, '`form`')
+        if ((f.text === undefined) === (f.icon === undefined)) fail('`form` prend soit `text`, soit `icon`.')
+        for (const key of ['x', 'y', 'size'] as const) if (f[key] !== undefined) asNumber(f[key], `\`form.${key}\``, key === 'size' ? 0.1 : 0, 1)
+        p.form = normalizeForm({ ...f, kind: f.text === undefined ? 'icon' : 'text', value: f.text ?? f.icon })
+          ?? fail('`form` : mot vide ou icône inconnue (voir le bloc icon dans get_reference).')
+        // Trop peu nombreuses, les particules ne dessineraient rien de lisible.
+        if (input.count === undefined) p.count = Math.max(p.count, 280)
       }
       if (input.imageTint !== undefined) p.imageTint = flag(input.imageTint, '`imageTint`')
       if (input.colors !== undefined) {

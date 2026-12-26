@@ -247,6 +247,23 @@ describe('executeTool — diapositives', () => {
     expect(motion({ phase: 'emphasis', preset: 'pulse' }, basic).isError).toBe(true)
   })
 
+  it('règle les nouveaux effets de particules', () => {
+    const run = (input: object) => executeTool(blank(), 'set_slide_particles', { slide: 1, ...input }, ultra)
+    const p = run({ depth: 0.5, quiet: 0.8, trail: 0.3, burst: true, form: { text: 'Merci', y: 0.3 } }).slides[0].background!.particles!
+    expect(p).toMatchObject({ depth: 0.5, quiet: 0.8, trail: 0.3, burst: true, form: { kind: 'text', value: 'Merci', x: 0.5, y: 0.3 } })
+    expect(p.count).toBeGreaterThanOrEqual(220)
+    for (const form of [{}, { text: 'a', icon: 'coeur' }, { icon: 'zzz' }, { text: 5 }]) {
+      expect(run({ form }).isError, JSON.stringify(form)).toBe(true)
+    }
+  })
+
+  it('ajoute une icône lisible et refuse un identifiant inconnu', () => {
+    const add = (props: object) => executeTool(blank(), 'add_block', { slide: 1, type: 'icon', props }, basic)
+    expect(add({ icon: 'fusee' }).slides[0].blocks[0]).toMatchObject({ type: 'icon', icon: 'fusee', color: expect.stringMatching(/^#/) as string })
+    expect(add({ icon: '🚀' }).isError).toBe(true)
+    expect(add({ icon: 'fusee', strokeWidth: 40 }).slides[0].blocks[0]).toMatchObject({ strokeWidth: 6 })
+  })
+
   it('pose, modifie et retire un fond vivant', () => {
     const tool = 'set_slide_living_background'
     const posed = apply(blank(), tool, { slide: 1, kind: 'waves', colors: ['#ff0000'], opacity: 0.3 }, ultra)

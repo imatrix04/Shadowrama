@@ -316,7 +316,7 @@ function Content({ view, ultra }: { view: View; ultra: boolean }) {
         }}
       >
         <LivingLayer living={getSlideLiving(job.background, ultra)} still />
-        <ParticleLayer settings={getSlideParticles(job.background, ultra)} interactive={false} />
+        <ParticleLayer settings={getSlideParticles(job.background, ultra)} interactive={false} settled />
       </div>
     )
   }

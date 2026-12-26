@@ -252,6 +252,7 @@ function EditorView({ initialDraft, initialConversation }: {
       newBlock.backgroundColor ??= creamInkFor(background, ultra)
       newBlock.borderColor ??= creamInkFor(background, ultra, true)
     }
+    if (newBlock.type === 'icon') newBlock.color ??= creamInkFor(slides[currentSlide]?.background, ultra)
     commit(prev => prev.map((s, i) =>
       i === currentSlide ? { ...s, blocks: [...s.blocks, newBlock] } : s
     ))

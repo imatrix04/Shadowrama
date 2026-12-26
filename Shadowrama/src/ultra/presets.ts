@@ -306,6 +306,17 @@ export const MOTION_PRESETS: MotionPreset[] = [
     steps: [{ to: { opacity: 1, rotateX: 0, y: 0 }, duration: 0.55, ease: 'back.out(1.7)' }],
   },
 
+  {
+    id: 'count-up', label: 'Compteur', tier: 'ultra', phase: 'in', family: 'texte', kind: 'count', only: ['text', 'title'],
+    from: { opacity: 0 },
+    steps: [{ to: { opacity: 1 }, duration: 1.6, ease: 'power3.out' }],
+  },
+  {
+    id: 'draw', label: 'Tracé', tier: 'ultra', phase: 'in', family: 'effet', kind: 'draw', only: ['icon'],
+    from: { opacity: 0 },
+    steps: [{ to: { opacity: 1 }, duration: 1.1, ease: 'power2.inOut' }],
+  },
+
   // ── Sorties ───────────────────────────────────────────────────────────────
 
   {

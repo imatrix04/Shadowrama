@@ -59,6 +59,32 @@ it('garde les lettres d’un mot ensemble pendant un découpage', () => {
   restore()
 })
 
+it('compte un chiffre puis rend le texte d’origine', () => {
+  const el = document.body.appendChild(document.createElement('div'))
+  const text = el.appendChild(document.createElement('p'))
+  text.innerText = '1 250 €'
+  Object.defineProperty(text, 'innerHTML', { value: '1 250 €', writable: true })
+  const built = buildTimeline(el, { settings: { preset: 'count-up' }, rest: { opacity: 1, rotation: 0 }, textElement: text })!
+  expect(text.textContent).toBe('0 €')
+  built.timeline.progress(1)
+  expect(text.textContent).toBe('1\u00a0250 €')
+  built.cleanup()
+  expect(text.style.cssText).toBe('')
+})
+
+it('trace une icône puis ne laisse aucun style', () => {
+  const el = document.body.appendChild(document.createElement('div'))
+  el.innerHTML = '<svg><path data-draw=""></path><path data-draw=""></path></svg>'
+  const built = buildTimeline(el, { settings: { preset: 'draw' }, rest: { opacity: 1, rotation: 0 } })!
+  const [first] = el.querySelectorAll<SVGPathElement>('path')
+  expect(first.style.opacity).toBe('0')
+  built.timeline.progress(1)
+  expect(parseFloat(first.style.strokeDashoffset)).toBe(0)
+  expect(el.style.opacity).toBe('1')
+  built.cleanup()
+  for (const p of el.querySelectorAll<SVGPathElement>('path')) expect(p.style.cssText).toBe('')
+})
+
 describe('mise en valeur', () => {
   it('revient au repos à chaque passage', () => {
     for (const preset of MOTION_PRESETS.filter(p => p.phase === 'emphasis' && !p.kind)) {

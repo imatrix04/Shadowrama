@@ -5,14 +5,44 @@ import type {
   ParticleShape,
 } from '../types'
 
-/** Vitesse de référence, en pixels par seconde, pour `speed = 1`. */
 import { resolveMedia } from '../utils/mediaStore'
+import { formPoints } from './particleForm'
 
+/** Vitesse de référence, en pixels par seconde, pour `speed = 1`. */
 const BASE_SPEED = 34
 /** Au-delà, le calcul des liens (O(n²)) coûte plus qu'il n'apporte. */
 const LINK_LIMIT = 220
 const MAX_DPR = 2
 const TWO_PI = Math.PI * 2
+
+/** Durée de l'éclosion depuis le centre, en secondes. */
+const BURST_SECONDS = 1.5
+/** Temps que met une particule à rejoindre sa place dans un mot. */
+const FORM_SECONDS = 1.6
+/** Largeur du fondu autour d'une zone calme, en pixels. */
+const QUIET_MARGIN = 34
+/** Une traînée complète couvre environ une seconde. */
+const TRAIL_POINTS = 20
+const TRAIL_STEP = 0.05
+
+export interface QuietZone { x: number; y: number; width: number; height: number }
+
+/** 1 dans une zone à préserver, 0 à distance, en fondu entre les deux. */
+export function quietness(x: number, y: number, zones: QuietZone[]): number {
+  let max = 0
+  for (const z of zones) {
+    const dx = Math.max(z.x - x, 0, x - z.x - z.width)
+    const dy = Math.max(z.y - y, 0, y - z.y - z.height)
+    max = Math.max(max, 1 - Math.hypot(dx, dy) / QUIET_MARGIN)
+  }
+  return max
+}
+
+const clamp01 = (v: number) => Math.max(0, Math.min(1, v))
+const easeOut = (u: number) => 1 - (1 - u) ** 3
+const easeInOut = (u: number) => (u < 0.5 ? 4 * u ** 3 : 1 - (2 - 2 * u) ** 3 / 2)
+/** Multiplicateur de taille et de vitesse selon la profondeur : les plans lointains sont les plus peuplés. */
+export const depthScale = (z: number, depth: number) => 1 + depth * (0.45 + 1.5 * z ** 1.8 - 1)
 
 export const PARTICLE_SHAPES: { value: ParticleShape; label: string }[] = [
   { value: 'circle', label: 'Point' },
@@ -153,6 +183,24 @@ export const PARTICLE_PRESETS: { id: string; label: string; settings: ParticleSe
       mouse: { mode: 'grow', radius: 150, strength: 1.5 },
     }),
   },
+  {
+    id: 'cometes',
+    label: 'Comètes',
+    settings: mergeParticles({
+      count: 40, shape: 'glow', motion: 'stream', direction: 155, speed: 3,
+      size: 2.5, sizeVariation: 0.7, opacity: 0.9, colors: ['#ffffff', '#9ecbff'],
+      glow: 8, trail: 1, depth: 0.8, mouse: { mode: 'none', radius: 140, strength: 1 },
+    }),
+  },
+  {
+    id: 'profondeur',
+    label: 'Profondeur',
+    settings: mergeParticles({
+      count: 130, shape: 'circle', motion: 'drift', speed: 0.6, size: 4,
+      sizeVariation: 0.4, opacity: 0.8, colors: ['#7c5cff', '#00d4ff', '#ffffff'],
+      glow: 10, depth: 1, mouse: { mode: 'none', radius: 140, strength: 1 },
+    }),
+  },
 ]
 
 // ── Moteur ──────────────────────────────────────────────────────────────────
@@ -170,6 +218,8 @@ export interface Particle {
   /** Graines stables : la taille et la couleur d'une particule ne sautent pas
    *  quand l'utilisateur bouge un curseur de réglage. */
   seedR: number; seedC: number
+  /** Plan, de 0 (lointain) à 1 (proche). */
+  seedZ: number
   r: number
   color: string
   phase: number
@@ -177,6 +227,10 @@ export interface Particle {
   orbitR: number; orbitA: number; orbitS: number
   /** Position et rendu calculés pour la frame courante (liens compris). */
   cx: number; cy: number; cr: number; ca: number
+  /** Effacement en cours derrière un texte, 0–1. */
+  q: number
+  /** Positions récentes, x puis y, de la plus ancienne à la plus récente. */
+  trail: number[]
 }
 
 export interface ParticleSnapshot {
@@ -187,6 +241,7 @@ export interface ParticleSnapshot {
 export interface ParticleField {
   update(next: ParticleSettings): void
   setInteractive(value: boolean): void
+  setQuietZones(zones: QuietZone[]): void
   snapshot(): ParticleSnapshot
   destroy(): void
 }
@@ -204,6 +259,7 @@ function hexToRgba(hex: string, alpha: number): string {
 const NOOP_FIELD: ParticleField = {
   update: () => {},
   setInteractive: () => {},
+  setQuietZones: () => {},
   snapshot: () => ({ list: [], t: 0 }),
   destroy: () => {},
 }
@@ -218,7 +274,15 @@ const NOOP_FIELD: ParticleField = {
 export function createParticleField(
   canvas: HTMLCanvasElement,
   initial: ParticleSettings,
-  options: { interactive?: boolean; resume?: ParticleSnapshot } = {},
+  options: {
+    interactive?: boolean
+    resume?: ParticleSnapshot
+    zones?: QuietZone[]
+    /** Secondes avant l'éclosion ou la formation, le temps d'une transition. */
+    delay?: number
+    /** Mise en place déjà terminée (éditeur, capture d'image). */
+    settled?: boolean
+  } = {},
 ): ParticleField {
   const ctx = canvas.getContext('2d')
   if (!ctx) return NOOP_FIELD
@@ -231,7 +295,11 @@ export function createParticleField(
   let list: Particle[] = []
   let raf = 0
   let last = 0
-  let t = 0
+  let t = options.settled ? 10 : -(options.delay ?? 0)
+  let zones = options.zones ?? []
+  let lastSample = 0
+  /** Position du curseur par rapport au centre (−1 à 1), lissée pour la parallaxe. */
+  const sway = { x: 0, y: 0 }
 
   // ── Image des particules ──
   // L'image est réduite une fois pour toutes dans un petit canvas : une photo de
@@ -261,6 +329,7 @@ export function createParticleField(
       small.height = Math.max(1, Math.round(img.naturalHeight * scale))
       small.getContext('2d')?.drawImage(img, 0, 0, small.width, small.height)
       sprite = small
+      stamps.clear()
     }
     img.src = src
   }
@@ -281,6 +350,65 @@ export function createParticleField(
     oc.fillRect(0, 0, out.width, out.height)
     tinted.set(color, out)
     return out
+  }
+
+  // ── Tampons ──
+  // Un halo flou recalculé pour chaque particule à chaque image coûte presque tout
+  // le temps de dessin : on le trace une fois par couleur et par taille, puis on le
+  // recopie. Les tailles sont regroupées par paliers de 15 % et ajustées à la copie.
+  const stamps = new Map<string, { canvas: HTMLCanvasElement; r: number; half: number }>()
+  let stampKey = ''
+  const EXTENT: Record<ParticleShape, number> = {
+    circle: 1, glow: 2.6, square: 1.45, triangle: 1.4, star: 1.4, ring: 1.2, line: 1.9, cross: 1.4, image: 1.7,
+  }
+  let dpr = 1
+
+  function stampFor(color: string, r: number) {
+    const key = `${settings.shape}|${settings.glow}|${settings.additive}|${settings.imageTint}|${settings.image}|${dpr}`
+    if (key !== stampKey || stamps.size > 300) {
+      stamps.clear()
+      stampKey = key
+    }
+    const level = Math.round(Math.log(r) / 0.15)
+    const id = `${color}|${level}`
+    const cached = stamps.get(id)
+    if (cached) return cached
+    const size = Math.exp(level * 0.15)
+    // L'ombre d'un canvas se mesure en pixels réels, sans tenir compte de l'échelle.
+    const half = Math.ceil((size * (EXTENT[settings.shape] ?? 1.5) + (settings.glow * 1.5) / dpr + 1) * dpr)
+    const out = document.createElement('canvas')
+    out.width = half * 2
+    out.height = half * 2
+    const oc = out.getContext('2d')
+    if (oc) {
+      oc.setTransform(dpr, 0, 0, dpr, half, half)
+      if (settings.additive) oc.globalCompositeOperation = 'lighter'
+      oc.fillStyle = color
+      if (settings.glow > 0) {
+        oc.shadowBlur = settings.glow
+        oc.shadowColor = color
+      }
+      drawShape(oc, color, size)
+    }
+    const stamp = { canvas: out, r: size, half: half / dpr }
+    stamps.set(id, stamp)
+    return stamp
+  }
+
+  // ── Formation d'un mot ou d'une icône ──
+  let places: [number, number][] = []
+  let formKey = ''
+  function loadForm() {
+    const key = settings.form && W > 0 && H > 0 ? `${JSON.stringify(settings.form)}|${list.length}|${(W / H).toFixed(2)}` : ''
+    if (key === formKey) return
+    formKey = key
+    places = key ? formPoints(settings.form!, list.length, W / H) : []
+    // La police du mot peut arriver après la première mesure.
+    if (key && settings.form!.kind === 'text' && !document.fonts?.check('600 40px Inter')) {
+      document.fonts?.load('600 40px Inter').then(() => {
+        if (formKey === key) places = formPoints(settings.form!, list.length, W / H)
+      }).catch(() => {})
+    }
   }
 
   const pointer = { x: 0, y: 0, active: false }
@@ -321,13 +449,13 @@ export function createParticleField(
       dx: dir.x, dy: dir.y,
       sf: 0.6 + Math.random() * 0.8,
       ox: 0, oy: 0,
-      seedR: Math.random(), seedC: Math.random(),
+      seedR: Math.random(), seedC: Math.random(), seedZ: Math.random(),
       r: 1, color: '#ffffff',
       phase: Math.random() * TWO_PI,
       angle: Math.random() * TWO_PI,
       spin: (Math.random() - 0.5) * 1.6,
       orbitR: 0, orbitA: 0, orbitS: 0,
-      cx: 0, cy: 0, cr: 1, ca: 1,
+      cx: 0, cy: 0, cr: 1, ca: 1, q: -1, trail: [],
     }
     p.bx = p.x
     p.by = p.y
@@ -367,7 +495,7 @@ export function createParticleField(
     W = nextW
     H = nextH
 
-    const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR)
+    dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR)
     canvas.width = Math.max(1, Math.round(W * dpr))
     canvas.height = Math.max(1, Math.round(H * dpr))
     ctx!.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -375,7 +503,9 @@ export function createParticleField(
     for (const p of list) {
       p.x *= ratioX; p.y *= ratioY
       p.bx *= ratioX; p.by *= ratioY
+      p.trail.length = 0
     }
+    loadForm()
   }
 
   // ── Curseur ──
@@ -397,52 +527,41 @@ export function createParticleField(
 
   // ── Rendu ──
 
-  function drawShape(p: Particle, x: number, y: number, r: number) {
-    const c = ctx!
+  /** Trace une particule droite, centrée sur l'origine : c'est la copie du tampon qui la place et la tourne. */
+  function drawShape(c: CanvasRenderingContext2D, color: string, r: number) {
     switch (settings.shape) {
       case 'circle':
         c.beginPath()
-        c.arc(x, y, r, 0, TWO_PI)
+        c.arc(0, 0, r, 0, TWO_PI)
         c.fill()
         break
 
       case 'glow': {
-        const g = c.createRadialGradient(x, y, 0, x, y, Math.max(0.5, r * 2.6))
-        g.addColorStop(0, hexToRgba(p.color, 1))
-        g.addColorStop(0.4, hexToRgba(p.color, 0.45))
-        g.addColorStop(1, hexToRgba(p.color, 0))
+        const g = c.createRadialGradient(0, 0, 0, 0, 0, Math.max(0.5, r * 2.6))
+        g.addColorStop(0, hexToRgba(color, 1))
+        g.addColorStop(0.4, hexToRgba(color, 0.45))
+        g.addColorStop(1, hexToRgba(color, 0))
         c.fillStyle = g
         c.beginPath()
-        c.arc(x, y, r * 2.6, 0, TWO_PI)
+        c.arc(0, 0, r * 2.6, 0, TWO_PI)
         c.fill()
         break
       }
 
       case 'square':
-        c.save()
-        c.translate(x, y)
-        c.rotate(p.angle)
         c.fillRect(-r, -r, r * 2, r * 2)
-        c.restore()
         break
 
       case 'triangle':
-        c.save()
-        c.translate(x, y)
-        c.rotate(p.angle)
         c.beginPath()
         c.moveTo(0, -r * 1.15)
         c.lineTo(r, r * 0.85)
         c.lineTo(-r, r * 0.85)
         c.closePath()
         c.fill()
-        c.restore()
         break
 
       case 'star': {
-        c.save()
-        c.translate(x, y)
-        c.rotate(p.angle)
         c.beginPath()
         for (let i = 0; i < 10; i++) {
           const rad = i % 2 === 0 ? r * 1.35 : r * 0.55
@@ -454,37 +573,32 @@ export function createParticleField(
         }
         c.closePath()
         c.fill()
-        c.restore()
         break
       }
 
       case 'ring':
         c.lineWidth = Math.max(0.6, r * 0.28)
-        c.strokeStyle = p.color
+        c.strokeStyle = color
         c.beginPath()
-        c.arc(x, y, r, 0, TWO_PI)
+        c.arc(0, 0, r, 0, TWO_PI)
         c.stroke()
         break
 
       case 'line':
-        c.save()
-        c.translate(x, y)
-        c.rotate(p.angle)
         c.lineWidth = Math.max(0.6, r * 0.45)
-        c.strokeStyle = p.color
+        c.strokeStyle = color
         c.beginPath()
         c.moveTo(-r * 1.6, 0)
         c.lineTo(r * 1.6, 0)
         c.stroke()
-        c.restore()
         break
 
       case 'image': {
-        const source = settings.imageTint ? tintedSprite(p.color) : sprite
+        const source = settings.imageTint ? tintedSprite(color) : sprite
         if (!source) {
           // Image absente ou pas encore chargée : des points, pour ne rien laisser de vide.
           c.beginPath()
-          c.arc(x, y, r, 0, TWO_PI)
+          c.arc(0, 0, r, 0, TWO_PI)
           c.fill()
           break
         }
@@ -493,26 +607,17 @@ export function createParticleField(
         const aspect = source.width / source.height
         const w = aspect >= 1 ? side : side * aspect
         const h = aspect >= 1 ? side / aspect : side
-        c.save()
-        c.translate(x, y)
-        // Droite par défaut : une image qui tourne au hasard fait brouillon.
-        if (settings.rotate) c.rotate(p.angle)
         c.drawImage(source, -w / 2, -h / 2, w, h)
-        c.restore()
         break
       }
 
       case 'cross':
-        c.save()
-        c.translate(x, y)
-        c.rotate(p.angle)
         c.lineWidth = Math.max(0.6, r * 0.35)
-        c.strokeStyle = p.color
+        c.strokeStyle = color
         c.beginPath()
         c.moveTo(-r * 1.2, 0); c.lineTo(r * 1.2, 0)
         c.moveTo(0, -r * 1.2); c.lineTo(0, r * 1.2)
         c.stroke()
-        c.restore()
         break
     }
   }
@@ -528,12 +633,25 @@ export function createParticleField(
     c.clearRect(0, 0, W, H)
     if (W === 0 || H === 0 || list.length === 0) return
 
-    const v = BASE_SPEED * settings.speed
+    const base = BASE_SPEED * settings.speed
     const useMouse = interactive && pointer.active && settings.mouse.mode !== 'none'
     const decay = Math.min(1, 2.4 * dt)
+    const depth = settings.depth ?? 0
+    const quiet = settings.quiet ?? 0
+    const trail = settings.trail ?? 0
+    const settle = Math.min(1, 3 * dt)
+    const follow = depth > 0 && interactive && pointer.active
+    sway.x += ((follow ? pointer.x / W * 2 - 1 : 0) - sway.x) * settle
+    sway.y += ((follow ? pointer.y / H * 2 - 1 : 0) - sway.y) * settle
+    const unit = W / 960
+    const sample = trail > 0 && Math.abs(t - lastSample) >= TRAIL_STEP
+    if (sample) lastSample = t
 
     // ── 1. Mise à jour ──
-    for (const p of list) {
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i]
+      const plane = depthScale(p.seedZ, depth)
+      const v = base * plane
       switch (settings.motion) {
         case 'drift':
         case 'stream':
@@ -580,9 +698,38 @@ export function createParticleField(
       if (settings.rotate) p.angle += p.spin * settings.speed * dt
 
       let scale = 1
+      let alpha = settings.opacity
+      if (settings.twinkle) {
+        alpha *= 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(t * 2.2 + p.phase * 3))
+      }
+      if (settings.motion === 'pulse') {
+        scale *= 0.65 + 0.55 * (0.5 + 0.5 * Math.sin(t * 1.6 * settings.speed + p.phase))
+      }
+
+      let x = p.x
+      let y = p.y
+      if (settings.burst && t < BURST_SECONDS) {
+        const u = clamp01((t - p.seedR * 0.25) / (BURST_SECONDS - 0.25))
+        x = W / 2 + (x - W / 2) * easeOut(u)
+        y = H / 2 + (y - H / 2) * easeOut(u)
+        alpha *= Math.min(1, u * 5)
+      }
+      // Part de la particule tenue par sa place dans le mot : 0 = libre, 1 = arrivée.
+      let held = 0
+      const place = places[i]
+      if (place) {
+        held = easeInOut(clamp01((t - 0.2 - p.seedC * 0.6) / FORM_SECONDS))
+        x += (place[0] * W + Math.sin(t * 1.1 + p.phase) * 1.4 - x) * held
+        y += (place[1] * H + Math.cos(t * 0.9 + p.phase) * 1.4 - y) * held
+      }
+      const free = 1 - held
+      const shift = depth * (p.seedZ - 0.25) * 34 * unit * free
+      // Le curseur agit sur la place affichée (mot, éclosion, profondeur), pas sur la trajectoire libre.
+      const shownX = x - sway.x * shift
+      const shownY = y - sway.y * shift
       if (useMouse) {
-        const dxm = p.x + p.ox - pointer.x
-        const dym = p.y + p.oy - pointer.y
+        const dxm = shownX + p.ox - pointer.x
+        const dym = shownY + p.oy - pointer.y
         const d = Math.hypot(dxm, dym)
         const R = settings.mouse.radius
         if (d < R && d > 0.001) {
@@ -594,7 +741,7 @@ export function createParticleField(
             p.ox -= (dxm / d) * f * 220 * dt
             p.oy -= (dym / d) * f * 220 * dt
           } else if (settings.mouse.mode === 'grow') {
-            scale = 1 + f * 1.8
+            scale *= 1 + f * 1.8
           }
         }
       }
@@ -602,27 +749,37 @@ export function createParticleField(
       // rejoint sa trajectoire dès que le curseur s'éloigne.
       p.ox -= p.ox * decay
       p.oy -= p.oy * decay
+      p.cx = shownX + p.ox
+      p.cy = shownY + p.oy
+      // Un mot ne se lit que si ses points ont à peu près la même taille.
+      p.cr = Math.max(0.3, p.r * scale * (1 + (plane - 1) * free))
+      alpha *= 1 - depth * free * 0.55 * (1 - p.seedZ)
 
-      let alpha = settings.opacity
-      if (settings.twinkle) {
-        alpha *= 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(t * 2.2 + p.phase * 3))
+      if (quiet > 0) {
+        const wanted = zones.length ? quietness(p.cx / unit, p.cy / unit, zones) : 0
+        p.q = p.q < 0 ? wanted : p.q + (wanted - p.q) * Math.min(1, 5 * dt)
+        alpha *= 1 - quiet * 0.95 * p.q
       }
-      if (settings.motion === 'pulse') {
-        scale *= 0.65 + 0.55 * (0.5 + 0.5 * Math.sin(t * 1.6 * settings.speed + p.phase))
-      }
+      p.ca = clamp01(alpha)
 
-      p.cx = p.x + p.ox
-      p.cy = p.y + p.oy
-      p.cr = Math.max(0.3, p.r * scale)
-      p.ca = Math.max(0, Math.min(1, alpha))
+      if (sample) {
+        const n = p.trail.length
+        // Passage d'un bord à l'autre : sans coupure, la traînée barrerait la diapositive.
+        if (n && Math.hypot(p.cx - p.trail[n - 2], p.cy - p.trail[n - 1]) > 150 * unit) p.trail.length = 0
+        p.trail.push(p.cx, p.cy)
+        const keep = 2 * Math.max(2, Math.round(trail * TRAIL_POINTS))
+        if (p.trail.length > keep) p.trail.splice(0, p.trail.length - keep)
+      }
     }
+
+    // Encore groupées au centre, les particules seraient toutes reliées entre elles.
+    const linked = settings.burst ? clamp01((t - 0.6) / 0.9) : 1
 
     c.globalCompositeOperation = settings.additive ? 'lighter' : 'source-over'
 
     // ── 2. Liens (sous les particules) ──
-    if (settings.links.enabled && list.length <= LINK_LIMIT) {
+    if (settings.links.enabled && list.length <= LINK_LIMIT && linked > 0) {
       const D = settings.links.distance
-      c.shadowBlur = 0
       c.lineWidth = Math.max(0.4, settings.links.width)
       for (let i = 0; i < list.length; i++) {
         const a = list[i]
@@ -633,7 +790,7 @@ export function createParticleField(
           const d2 = dx * dx + dy * dy
           if (d2 > D * D) continue
           const d = Math.sqrt(d2)
-          c.globalAlpha = (1 - d / D) * settings.opacity * 0.6
+          c.globalAlpha = (1 - d / D) * settings.opacity * 0.6 * linked * (1 - quiet * 0.95 * Math.max(0, a.q, b.q))
           c.strokeStyle = settings.links.color || a.color
           c.beginPath()
           c.moveTo(a.cx, a.cy)
@@ -646,7 +803,6 @@ export function createParticleField(
     // ── 3. Liens vers le curseur ──
     if (useMouse && settings.mouse.mode === 'connect') {
       const R = settings.mouse.radius
-      c.shadowBlur = 0
       c.lineWidth = Math.max(0.4, settings.links.width)
       for (const p of list) {
         const d = Math.hypot(p.cx - pointer.x, p.cy - pointer.y)
@@ -660,21 +816,45 @@ export function createParticleField(
       }
     }
 
-    // ── 4. Particules ──
-    for (const p of list) {
-      c.globalAlpha = p.ca
-      c.fillStyle = p.color
-      if (settings.glow > 0) {
-        c.shadowBlur = settings.glow
-        c.shadowColor = p.color
-      } else {
-        c.shadowBlur = 0
+    // ── 4. Traînées ──
+    if (trail > 0) {
+      c.lineCap = 'round'
+      const bands = 4
+      for (const p of list) {
+        const points = p.trail.length / 2
+        if (points < 2) continue
+        c.strokeStyle = p.color
+        for (let band = 0; band < bands; band++) {
+          const from = Math.floor(band * (points - 1) / bands)
+          const to = Math.floor((band + 1) * (points - 1) / bands)
+          if (to <= from) continue
+          c.globalAlpha = p.ca * 0.14 * (band + 1)
+          c.lineWidth = Math.max(0.4, p.cr * 0.4 * (band + 1))
+          c.beginPath()
+          c.moveTo(p.trail[from * 2], p.trail[from * 2 + 1])
+          for (let k = from + 1; k <= to; k++) c.lineTo(p.trail[k * 2], p.trail[k * 2 + 1])
+          if (band === bands - 1) c.lineTo(p.cx, p.cy)
+          c.stroke()
+        }
       }
-      drawShape(p, p.cx, p.cy, p.cr)
     }
 
+    // ── 5. Particules ──
+    // Une image qui tourne au hasard fait brouillon : elle reste droite par défaut.
+    const turned = settings.shape === 'image' ? settings.rotate : !['circle', 'glow', 'ring'].includes(settings.shape)
+    for (const p of list) {
+      if (p.ca <= 0.004) continue
+      const stamp = stampFor(p.color, p.cr)
+      const k = (p.cr / stamp.r) * dpr
+      const cos = turned ? Math.cos(p.angle) * k : k
+      const sin = turned ? Math.sin(p.angle) * k : 0
+      c.globalAlpha = p.ca
+      c.setTransform(cos, sin, -sin, cos, p.cx * dpr, p.cy * dpr)
+      c.drawImage(stamp.canvas, -stamp.half, -stamp.half, stamp.half * 2, stamp.half * 2)
+    }
+    c.setTransform(dpr, 0, 0, dpr, 0, 0)
+
     c.globalAlpha = 1
-    c.shadowBlur = 0
     c.globalCompositeOperation = 'source-over'
   }
 
@@ -696,7 +876,7 @@ export function createParticleField(
   }
 
   if (options.resume) {
-    list = options.resume.list.map(p => ({ ...p }))
+    list = options.resume.list.map(p => ({ ...p, trail: [...p.trail] }))
     t = options.resume.t
   }
 
@@ -707,6 +887,7 @@ export function createParticleField(
   resize()
   syncCount()
   loadSprite()
+  loadForm()
 
   window.addEventListener('mousemove', onMouseMove)
   document.addEventListener('mouseleave', onMouseLeave)
@@ -722,6 +903,11 @@ export function createParticleField(
       }
       if (settings.count !== prev.count) syncCount()
       loadSprite()
+      // Un effet d'arrivée qu'on vient d'activer se rejoue, pour être vu.
+      if ((settings.burst && !prev.burst) || (settings.form && !prev.form)) t = 0
+      loadForm()
+      if (!settings.trail) for (const p of list) p.trail.length = 0
+      if (!settings.quiet) for (const p of list) p.q = -1
       if (
         settings.size !== prev.size ||
         settings.sizeVariation !== prev.sizeVariation ||
@@ -734,8 +920,11 @@ export function createParticleField(
       interactive = value
       if (!value) pointer.active = false
     },
+    setQuietZones(next: QuietZone[]) {
+      zones = next
+    },
     snapshot(): ParticleSnapshot {
-      return { list: list.map(p => ({ ...p })), t }
+      return { list: list.map(p => ({ ...p, trail: [...p.trail] })), t }
     },
     destroy() {
       stop()
@@ -743,6 +932,7 @@ export function createParticleField(
       spriteKey = '\0'
       sprite = null
       tinted.clear()
+      stamps.clear()
       observer.disconnect()
       window.removeEventListener('mousemove', onMouseMove)
       document.removeEventListener('mouseleave', onMouseLeave)

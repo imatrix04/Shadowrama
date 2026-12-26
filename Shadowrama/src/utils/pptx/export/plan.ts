@@ -158,6 +158,11 @@ export function planExport(slides: Slide[], ultra: boolean, defaults: ExportDefa
           else blocks.push({ block, plan: { kind: 'native' } })
           break
 
+        case 'icon':
+          note(slideNo, 'Icône : exportée en image.')
+          raster()
+          break
+
         case 'image': {
           if (!block.src) break
           const native = block.src.startsWith('media/') && NATIVE_IMAGE.test(block.src)

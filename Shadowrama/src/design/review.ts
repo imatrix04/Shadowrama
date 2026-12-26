@@ -43,7 +43,7 @@ export const textStyle = (b: TextualBlock): TextStyle => ({
 })
 
 /** Place réellement prise par le texte dans son bloc. */
-function textRect(b: TextualBlock): Rect {
+export function textRect(b: TextualBlock): Rect {
   const m = measureText(b.content, fontSizeOf(b), b.width, textStyle(b))
   const width = Math.min(b.width, m.width + 12)
   const free = b.width - width

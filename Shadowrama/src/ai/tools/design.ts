@@ -1,3 +1,4 @@
+import { PICTOGRAM_IDS } from '../../blocks/iconArt'
 import { applyTheme } from '../../design/applyTheme'
 import { COMPOSITION_IDS, COMPOSITIONS, composeSlide, getComposition, pickVariant } from '../../design/compositions'
 import type { CompositionId, Content, ContentKey, Item, Side } from '../../design/compositions'
@@ -62,12 +63,16 @@ function asItems(value: unknown, [min, max]: [number, number], needsValue: boole
   return (value as unknown[]).map((raw, i) => {
     const what = `\`items[${i}]`
     const o: Input = typeof raw === 'string' ? { title: raw } : asObject(raw, `${what}\``)
-    const unknown = Object.keys(o).find(k => !['title', 'text', 'value'].includes(k))
-    if (unknown) fail(`Champ « ${unknown} » inconnu dans ${what}\` : title, text, value.`)
+    const unknown = Object.keys(o).find(k => !['title', 'text', 'value', 'icon'].includes(k))
+    if (unknown) fail(`Champ « ${unknown} » inconnu dans ${what}\` : title, text, value, icon.`)
     const item: Item = { title: asText(o.title, `${what}.title\``) }
     if (!item.title) fail(`${what}.title\` est vide.`)
     if (o.text !== undefined && o.text !== null) item.text = asText(o.text, `${what}.text\``) || undefined
     if (o.value !== undefined && o.value !== null) item.value = asText(o.value, `${what}.value\``) || undefined
+    if (o.icon !== undefined && o.icon !== null) {
+      if (!PICTOGRAM_IDS.includes(o.icon as string)) fail(`${what}.icon\` doit valoir : ${PICTOGRAM_IDS.join(', ')}.`)
+      item.icon = o.icon as string
+    }
     if (needsValue && !item.value) fail(`${what}.value\` est requis pour cette composition.`)
     return item
   })
@@ -172,7 +177,7 @@ export const designTools: ToolFamily = {
                 type: 'array',
                 items: {
                   type: 'object',
-                  properties: { title: { type: 'string' }, text: { type: 'string' }, value: { type: 'string' } },
+                  properties: { title: { type: 'string' }, text: { type: 'string' }, value: { type: 'string' }, icon: { type: 'string', enum: PICTOGRAM_IDS, description: 'Modèles cards, list et steps. Pour tous les éléments ou aucun.' } },
                   required: ['title'],
                 },
               },

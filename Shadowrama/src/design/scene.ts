@@ -31,6 +31,8 @@ function particlesFor({ theme, level, strong }: Stage): ParticleSettings | undef
     colors: theme.dark ? [accent, accent2, text] : [accent, accent2],
     // La fusion lumineuse et le halo délavent les couleurs sur un fond clair.
     ...(!theme.dark && { additive: false, glow: 0 }),
+    depth: 0.6, quiet: 0.85,
+    ...(strong && level === 'spectaculaire' && { burst: true }),
   }
   // Derrière un contenu à lire, l'ambiance reste une trace.
   const quiet = strong ? (level === 'spectaculaire' ? 1 : 0.6) : 0.4

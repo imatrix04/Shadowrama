@@ -1,4 +1,4 @@
-import type { LivingBackground, ParticleSettings, SlideBackground } from '../../types'
+import type { LivingBackground, ParticleForm, ParticleSettings, SlideBackground } from '../../types'
 import { GRADIENT_PRESETS, DEFAULT_GRADIENT } from '../../ultra/slideBackground'
 import {
   DEFAULT_PARTICLES,
@@ -7,9 +7,13 @@ import {
   PARTICLE_PRESETS,
   mergeParticles,
 } from '../../ultra/particles'
+import { DEFAULT_ICON } from '../../blocks/iconArt'
+import { DEFAULT_FORM, MIN_FORM_PARTICLES } from '../../ultra/particleForm'
 import { DEFAULT_LIVING, LIVING_BACKGROUNDS, MAX_LIVING_COLORS, livingColors } from '../../ultra/livingBackground'
 import { generateMediaKey, registerMedia, resolveMedia } from '../../utils/mediaStore'
 import ColorPicker from '../ui/ColorPicker'
+import FormTextField from './FormTextField'
+import IconPicker from './IconPicker'
 import LivingLayer from './LivingLayer'
 import ambiance from './ParticleAmbiance.module.css'
 import styles from './PanelControls.module.css'
@@ -113,6 +117,8 @@ export default function BackgroundPanel({ slideIndex, current, ultra, accents, o
     const base = current ?? { type: 'color' as const, color: '#1a1a2e' }
     onChange({ ...base, particles: mergeParticles({ ...p, ...changes }) })
   }
+
+  const setForm = (changes: Partial<ParticleForm>) => setParticles({ form: { ...DEFAULT_FORM, ...p.form, ...changes } })
 
   const living = current?.living
   const setLiving = (changes: Partial<LivingBackground>) => {
@@ -431,6 +437,48 @@ export default function BackgroundPanel({ slideIndex, current, ultra, accents, o
             <Slider label="Opacité" min={0.05} max={1} step={0.05} value={p.opacity}
               display={`${Math.round(p.opacity * 100)}%`}
               onChange={v => setParticles({ opacity: v })} />
+          </Section>
+
+          <Section title="Profondeur et arrivée">
+            <Slider label="Profondeur" min={0} max={1} step={0.05} value={p.depth ?? 0} display={`${Math.round((p.depth ?? 0) * 100)}%`}
+              onChange={v => setParticles({ depth: v || undefined })} />
+            <Slider label="Traînées" min={0} max={1} step={0.05} value={p.trail ?? 0} display={`${Math.round((p.trail ?? 0) * 100)}%`}
+              onChange={v => setParticles({ trail: v || undefined })} />
+            <Slider label="S'effacer derrière les textes" min={0} max={1} step={0.05} value={p.quiet ?? 0} display={`${Math.round((p.quiet ?? 0) * 100)}%`}
+              onChange={v => setParticles({ quiet: v || undefined })} />
+            <SwitchRow label="Éclosion à l'arrivée" checked={!!p.burst} onChange={burst => setParticles({ burst: burst || undefined })} />
+          </Section>
+
+          <Section title="Former un mot ou une icône">
+            <SwitchRow
+              label="Rassembler les particules"
+              checked={!!p.form}
+              onChange={on => setParticles(on ? { form: DEFAULT_FORM, count: Math.max(p.count, 320) } : { form: undefined })}
+            />
+            {p.form && (
+              <>
+                <Chips
+                  label="Que forment les particules ?"
+                  options={[{ value: 'text', label: 'Un mot' }, { value: 'icon', label: 'Une icône' }]}
+                  value={p.form.kind}
+                  onChange={kind => setForm({ kind, value: kind === 'text' ? DEFAULT_FORM.value : DEFAULT_ICON })}
+                />
+                {p.form.kind === 'text' ? (
+                  <FormTextField key={p.form.value} value={p.form.value} onCommit={value => setForm({ value })} />
+                ) : (
+                  <IconPicker doodles={false} value={p.form.value} onChange={value => setForm({ value })} />
+                )}
+                <Slider label="Taille" min={0.1} max={1} step={0.05} value={p.form.size} display={`${Math.round(p.form.size * 100)}%`}
+                  onChange={size => setForm({ size })} />
+                <Slider label="Position horizontale" min={0} max={1} step={0.05} value={p.form.x} display={`${Math.round(p.form.x * 100)}%`}
+                  onChange={x => setForm({ x })} />
+                <Slider label="Position verticale" min={0} max={1} step={0.05} value={p.form.y} display={`${Math.round(p.form.y * 100)}%`}
+                  onChange={y => setForm({ y })} />
+                {p.count < MIN_FORM_PARTICLES && (
+                  <p className={styles.subtle}>Au moins {MIN_FORM_PARTICLES} particules sont conseillées pour que la forme soit lisible.</p>
+                )}
+              </>
+            )}
           </Section>
 
           <Section title="Lumière">

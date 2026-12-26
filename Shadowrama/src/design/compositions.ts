@@ -2,6 +2,7 @@ import type {
   BlockData, BlockEffects, ChartBlockData, ChartDatum, Slide, SlideTheme,
 } from '../types'
 import { getBlockConfig } from '../blocks'
+import { findNumber } from '../utils/countUp'
 import { nextId } from '../utils/ids'
 import { getPreset } from '../ultra/presets'
 import { inkOn, mixHex, withAlpha } from './contrast'
@@ -19,7 +20,7 @@ import type { FitBox } from './textMetrics'
  * la suivante à chaque réutilisation (voir `pickVariant`), pour que deux
  * diapositives du même modèle ne soient pas identiques.
  */
-export interface Item { title: string; text?: string; value?: string }
+export interface Item { title: string; text?: string; value?: string; /** Pictogramme (voir blocks/iconArt). */ icon?: string }
 export interface Side { title: string; points: string[] }
 
 /** Contenu déjà validé (voir ai/tools/design.ts). */
@@ -59,6 +60,8 @@ interface TextOptions {
   lineHeight?: number
   motion?: 'left' | 'right'
   effects?: BlockEffects
+  /** Le texte est un chiffre : il se compte à l'écran. */
+  count?: boolean
 }
 
 interface Part {
@@ -68,6 +71,8 @@ interface Part {
   step: number
   motion?: 'left' | 'right'
   text?: AnimatedText
+  /** Chiffre à faire défiler jusqu'à sa valeur. */
+  count?: boolean
 }
 
 const LEFT = 60
@@ -121,7 +126,7 @@ class Sketch {
     const fontSize = this.fit(name, content, { ...box, max: o.max, min: o.min }, o)
     const style = this.style(o)
     this.parts.push({
-      role, step, motion: o.motion,
+      role, step, motion: o.motion, count: o.count,
       text: { content, fontSize, width: box.width, fontFamily: style.fontFamily, bold: style.bold },
       block: {
         type: o.heading ? 'title' : 'text', ...box, content, fontSize,
@@ -139,6 +144,29 @@ class Sketch {
     this.parts.push({
       role, step, motion,
       block: { type: 'shape', shape: 'rectangle', ...box, backgroundColor: fill, borderRadius: 0, ...extra } as Part['block'],
+    })
+  }
+
+  icon(step: number, icon: string, box: Box, color: string): void {
+    // Un pictogramme reste carré, centré dans l'emplacement prévu.
+    const size = Math.min(box.width, box.height)
+    this.parts.push({
+      role: 'item', step,
+      block: { type: 'icon', icon, x: box.x + (box.width - size) / 2, y: box.y + (box.height - size) / 2, width: size, height: size, color } as Part['block'],
+    })
+  }
+
+  /** Filet sous un grand titre : tracé à la main en mode spectaculaire, simple barre sinon. */
+  rule(step: number, box: Box, color: string): void {
+    if (!rich(this.stage) || this.stage.level !== 'spectaculaire') {
+      this.shape('decor', step, box, color, { borderRadius: 3 })
+      return
+    }
+    const icon = this.stage.theme.doodle ?? 'trait-souligne'
+    const height = icon === 'trait-souligne' ? 18 : 22
+    this.parts.push({
+      role: 'decor', step,
+      block: { type: 'icon', icon, x: box.x - 20, y: box.y - 6, width: box.width + 40, height, color } as Part['block'],
     })
   }
 
@@ -240,7 +268,7 @@ export const COMPOSITIONS = {
         s.shape('decor', 0, { x: 800, y: 300, width: 100, height: 100 }, accent2, { shape: 'circle', opacity: 0.2, effects: s.float() })
         s.text('item', 1, '`kicker`', c.kicker, { x: LEFT, y: 92, width: 620, height: 36 }, { max: 20, min: 14, bold: true, color: accent, valign: 'middle' })
         s.text('hero', 2, '`title`', c.title, { x: LEFT, y: 134, width: 720, height: 210 }, { heading: true, max: 84, min: 38, valign: 'middle', lineHeight: 1.08, effects: s.heroEffects() })
-        s.shape('decor', 3, { x: LEFT + 6, y: 362, width: 110, height: 6 }, accent, { borderRadius: 3 })
+        s.rule(3, { x: LEFT + 26, y: 358, width: 110, height: 6 }, accent)
         s.text('item', 3, '`subtitle`', c.subtitle, { x: LEFT, y: 380, width: 680, height: 84 }, { max: 26, min: 18, color: muted })
         return
       }
@@ -249,7 +277,7 @@ export const COMPOSITIONS = {
       }
       s.text('item', 1, '`kicker`', c.kicker, { x: 130, y: 86, width: 700, height: 36 }, { max: 20, min: 14, bold: true, color: accent, align: 'center', valign: 'middle' })
       s.text('hero', 2, '`title`', c.title, { x: 80, y: 130, width: 800, height: 206 }, { heading: true, max: 80, min: 38, align: 'center', valign: 'middle', lineHeight: 1.08, effects: s.heroEffects() })
-      s.shape('decor', 3, { x: 420, y: 352, width: 120, height: 5 }, accent, { borderRadius: 3 })
+      s.rule(3, { x: 420, y: 348, width: 120, height: 5 }, accent)
       s.text('item', 3, '`subtitle`', c.subtitle, { x: 130, y: 372, width: 700, height: 84 }, { max: 25, min: 18, color: muted, align: 'center' })
     },
   },
@@ -307,14 +335,14 @@ export const COMPOSITIONS = {
       const { accent, accent2, muted } = s.c
       if (variant === 'gauche') {
         s.text('title', 1, '`title`', c.title, { x: LEFT, y: 48, width: WIDTH, height: 56 }, { max: 24, min: 16, bold: true, color: muted, valign: 'middle' })
-        s.text('hero', 2, '`value`', c.value, { x: 50, y: 140, width: 500, height: 260 }, { heading: true, max: 190, min: 64, align: 'center', valign: 'middle', color: accent, lineHeight: 1, effects: s.glow() })
+        s.text('hero', 2, '`value`', c.value, { x: 50, y: 140, width: 500, height: 260 }, { heading: true, max: 190, min: 64, align: 'center', valign: 'middle', color: accent, lineHeight: 1, count: true, effects: s.glow() })
         s.shape('decor', 0, { x: 572, y: 170, width: 5, height: 200 }, accent2, { borderRadius: 3 })
         s.text('item', 3, '`label`', c.label, { x: 600, y: 140, width: 300, height: 260 }, { max: 30, min: 18, valign: 'middle' })
         return
       }
       s.text('title', 1, '`title`', c.title, { x: 100, y: 54, width: 760, height: 56 }, { max: 24, min: 16, bold: true, color: muted, align: 'center', valign: 'middle' })
-      s.text('hero', 2, '`value`', c.value, { x: 80, y: 118, width: 800, height: 220 }, { heading: true, max: 190, min: 64, align: 'center', valign: 'middle', color: accent, lineHeight: 1, effects: s.glow() })
-      s.shape('decor', 0, { x: 420, y: 352, width: 120, height: 5 }, accent2, { borderRadius: 3 })
+      s.text('hero', 2, '`value`', c.value, { x: 80, y: 118, width: 800, height: 220 }, { heading: true, max: 190, min: 64, align: 'center', valign: 'middle', color: accent, lineHeight: 1, count: true, effects: s.glow() })
+      s.rule(3, { x: 420, y: 346, width: 120, height: 5 }, accent2)
       s.text('item', 3, '`label`', c.label, { x: 130, y: 370, width: 700, height: 100 }, { max: 28, min: 18, align: 'center' })
     },
   },
@@ -349,7 +377,7 @@ export const COMPOSITIONS = {
   },
 
   cards: {
-    use: '2 à 6 idées de même rang : `items` avec `title` et `text` court (12 mots) ; `value` = mot ou chiffre mis en avant.',
+    use: '2 à 6 idées de même rang : `items` avec `title` et `text` court (12 mots) ; `value` = mot ou chiffre mis en avant, ou `icon`.',
     required: ['title', 'items'], items: [2, 6], variants: ['trait', 'numeros', 'bandeau'],
     draw(s, c, variant) {
       s.header(c)
@@ -361,7 +389,7 @@ export const COMPOSITIONS = {
       let h = spread(rows, gap, HEIGHT)
       const compact = rows > 1
       const tops = items.map((it, i) => it.value ?? (variant === 'numeros' ? String(i + 1) : undefined))
-      const hasTop = tops.some(Boolean)
+      const hasTop = tops.some(Boolean) || items.some(it => it.icon)
       const band = variant === 'bandeau' ? 10 : 0
       const y0 = band + (compact ? 10 : 22)
       const inner = w - 36
@@ -391,7 +419,10 @@ export const COMPOSITIONS = {
         s.card(step, { x, y, width: w, height: h })
         if (variant === 'bandeau') s.shape('item', step, { x, y, width: w, height: band }, i % 2 ? s.c.accent2 : s.c.accent, { borderRadius: Math.min(5, s.stage.theme.radius) })
         if (variant === 'trait') s.shape('item', step, { x: x + 24, y: y + (compact ? 8 : 16), width: 36, height: 4 }, s.c.accent, { borderRadius: 2 })
-        s.text('item', step, `\`items[${i}].value\``, tops[i], { x: x + 18, y: y + y0, ...topBox }, { ...topO, max: topSize })
+        if (item.icon) {
+          const size = Math.min(compact ? 46 : 54, topBox.height)
+          s.icon(step, item.icon, { x: x + 22, y: y + y0 + (topBox.height - size) / 2, width: size, height: size }, i % 2 ? s.c.accent2 : s.c.accent)
+        } else s.text('item', step, `\`items[${i}].value\``, tops[i], { x: x + 18, y: y + y0, ...topBox }, { ...topO, max: topSize })
         const tx = x + 18 + side
         s.text('item', step, `\`items[${i}].title\``, item.title, { x: tx, y: y + y0 + topH, width: inner - side, height: titleH }, { ...titleO, max: titleSize })
         s.text('item', step, `\`items[${i}].text\``, item.text, { x: tx, y: y + y0 + topH + titleH, width: inner - side, height: textH }, { ...textO, max: textSize })
@@ -400,7 +431,7 @@ export const COMPOSITIONS = {
   },
 
   list: {
-    use: '2 à 6 points à dérouler dans l’ordre : `items` avec `title`, `text` facultatif.',
+    use: '2 à 6 points à dérouler dans l’ordre : `items` avec `title`, `text` et `icon` facultatifs.',
     required: ['title', 'items'], items: [2, 6], variants: ['pastilles', 'bandes'],
     draw(s, c, variant) {
       s.header(c)
@@ -433,7 +464,10 @@ export const COMPOSITIONS = {
         }
         const box = { x: LEFT + 20, y: y + (h - dot) / 2, width: dot, height: dot }
         if (variant === 'pastilles') s.shape('item', step, box, s.c.accent, { shape: 'circle' })
-        s.text('item', step, 'numéro', String(i + 1), box, { max: 20, min: 10, bold: true, align: 'center', valign: 'middle', lineHeight: 1, color: variant === 'pastilles' ? inkOn(s.c.accent) : s.c.accent })
+        const mark = variant === 'pastilles' ? inkOn(s.c.accent) : s.c.accent
+        const pad = dot * 0.2
+        if (item.icon) s.icon(step, item.icon, { x: box.x + pad, y: box.y + pad, width: dot - 2 * pad, height: dot - 2 * pad }, mark)
+        else s.text('item', step, 'numéro', String(i + 1), box, { max: 20, min: 10, bold: true, align: 'center', valign: 'middle', lineHeight: 1, color: mark })
         s.text('item', step, `\`items[${i}].title\``, item.title, { x, y, width: titleW, height: titleH }, { ...titleO, max: titleSize })
         s.text('item', step, `\`items[${i}].text\``, item.text, { x: textX, y: stacked ? y + titleH : y, width: textW, height: textH }, { ...textO, max: textSize })
       })
@@ -475,7 +509,7 @@ export const COMPOSITIONS = {
   },
 
   steps: {
-    use: 'Méthode ou processus en 3 à 5 étapes : `items` avec `title`, `text` court facultatif.',
+    use: 'Méthode ou processus en 3 à 5 étapes : `items` avec `title`, `text` court et `icon` facultatifs.',
     required: ['title', 'items'], items: [3, 5], variants: ['chemin', 'escalier'],
     draw(s, c, variant) {
       s.header(c)
@@ -500,7 +534,8 @@ export const COMPOSITIONS = {
         s.card(step, { x, y, width: w, height: h })
         const dot = { x: x + w / 2 - 24, y: y - 24, width: 48, height: 48 }
         s.shape('item', step, dot, s.c.accent, { shape: 'circle' })
-        s.text('item', step, 'numéro', String(i + 1), dot, { heading: true, max: 24, min: 14, align: 'center', valign: 'middle', lineHeight: 1, color: inkOn(s.c.accent) })
+        if (item.icon) s.icon(step, item.icon, { x: dot.x + 11, y: dot.y + 11, width: 26, height: 26 }, inkOn(s.c.accent))
+        else s.text('item', step, 'numéro', String(i + 1), dot, { heading: true, max: 24, min: 14, align: 'center', valign: 'middle', lineHeight: 1, color: inkOn(s.c.accent) })
         s.text('item', step, `\`items[${i}].title\``, item.title, { x: x + 10, y: y + 34, width: inner, height: titleH }, { ...titleO, max: titleSize })
         s.text('item', step, `\`items[${i}].text\``, item.text, { x: x + 10, y: y + 34 + titleH, width: inner, height: textH }, { ...textO, max: textSize })
       })
@@ -544,7 +579,7 @@ export const COMPOSITIONS = {
       const w = spread(items.length, gap)
       const y = TOP + 30
       const h = 270
-      const valueO: TextOptions = { heading: true, max: 84, min: 26, align: 'center', valign: 'middle', lineHeight: 1 }
+      const valueO: TextOptions = { heading: true, max: 84, min: 26, align: 'center', valign: 'middle', lineHeight: 1, count: true }
       const titleO: TextOptions = { max: 22, min: 14, align: 'center', lineHeight: 1.25 }
       const valueSize = s.uniform(named(items, 'value'), { width: w - 16, height: 110 }, valueO)
       const titleSize = s.uniform(named(items, 'title'), { width: w - 28, height: 100 }, titleO)
@@ -650,11 +685,14 @@ const MAX_LAST_DELAY = 1.8
 function animate(parts: Part[], stage: Stage): BlockData[] {
   const last = Math.max(1, ...parts.map(p => p.step))
   const gap = Math.min(0.2, MAX_LAST_DELAY / last)
-  return parts.map(({ block, role, step, motion, text }) => {
+  return parts.map(({ block, role, step, motion, text, count }) => {
     const delay = step * gap
     const settings = sceneMotion(role, stage, delay, text)
     // Un côté de comparaison entre par son côté, sauf en sobre où tout est en fondu.
     if (motion && stage.level !== 'sobre') settings.preset = motion === 'left' ? 'slide-left' : 'slide-right'
+    // Un chiffre défile, un tracé se dessine : c'est leur façon d'entrer.
+    if (rich(stage) && count && text && findNumber(text.content)) settings.preset = 'count-up'
+    if (rich(stage) && block.type === 'icon') settings.preset = 'draw'
     // Le graphique dessine déjà ses données : le bloc, lui, apparaît simplement.
     if (block.type === 'chart') settings.preset = 'fade'
 

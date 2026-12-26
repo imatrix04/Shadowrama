@@ -18,6 +18,7 @@ import floatStyles from './BlockFloat.module.css'
 import styles from './PresentationMode.module.css'
 import LivingLayer from './LivingLayer'
 import ParticleLayer from './ParticleLayer'
+import { quietZones } from '../../design/quietZones'
 import SlideNumber from './SlideNumber'
 import Icon from '../ui/Icon'
 import { slideDuration } from '../../utils/slideshow'
@@ -458,6 +459,7 @@ export default function PresentationMode({ slides, numbering, onClose, ultra, au
                 <ParticleLayer
                   settings={getSlideParticles(outgoingSlide.background, ultra)}
                   interactive={false}
+                  zones={quietZones(outgoingSlide.blocks)}
                 />
                 {morphing && (
                   <div ref={backdropRef} className={styles.morphBackdrop} style={getSlideBackgroundStyle(slide.background, ultra).style}>
@@ -488,7 +490,12 @@ export default function PresentationMode({ slides, numbering, onClose, ultra, au
                 style={morphing ? { backgroundColor: 'transparent' } : bg.style}
               >
                 {!morphing && <LivingLayer living={getSlideLiving(slide.background, ultra)} />}
-                <ParticleLayer settings={getSlideParticles(slide.background, ultra)} interactive />
+                <ParticleLayer
+                  settings={getSlideParticles(slide.background, ultra)}
+                  interactive
+                  zones={quietZones(slide.blocks)}
+                  delay={(arrival ? arrival.delay : transitionSeconds) * 0.6}
+                />
                 {renderBlocks(slide, true, exiting, true, arrival ? arrival.delay : transitionSeconds, arrival?.ids)}
                 <SlideNumber
                   index={current}

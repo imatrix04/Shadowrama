@@ -10,6 +10,7 @@ import styles from './ContextMenu.module.css'
 import panel from './PanelControls.module.css'
 import { Segmented } from './PanelWidgets'
 import CustomSelect from '../../styles/CustomSelect'
+import IconPicker from './IconPicker'
 import PolygonShapeEditor from './PolygonShapeEditor'
 import Switch from '../ui/Switch'
 import CarouselItemsEditor from './CarouselItemsEditor'
@@ -124,6 +125,7 @@ function SliderField({ value, min, max, step, format, label, onChange }: {
 const FLOAT_RANGES: Record<string, { min: number; max: number; step: number }> = {
   opacity: { min: 0, max: 1, step: 0.05 },
   volume: { min: 0, max: 1, step: 0.05 },
+  strokeWidth: { min: 0.5, max: 6, step: 0.25 },
   lineHeight: { min: 0.8, max: 3, step: 0.05 },
 }
 
@@ -238,6 +240,13 @@ function renderField(prop: BlockProperty, block: BlockData, onUpdate: (id: numbe
         />
       )
     }
+    case 'icon':
+      return (
+        <IconPicker
+          value={String(getBlockField(block, prop.key) ?? '')}
+          onChange={id => onUpdate(block.id, setBlockField(block, prop.key, id))}
+        />
+      )
     case 'boolean':
       return (
         <Switch
@@ -292,7 +301,7 @@ const TABS: { key: TabKey; label: string; icon: 'text' | 'effects' | 'motion' }[
 ]
 
 /** Champs qui portent ce que le bloc MONTRE (texte, fichier, adresse…) ; tout le reste est du réglage. */
-const CONTENT_TYPES = new Set<BlockProperty['type']>(['text', 'textarea', 'file', 'url', 'carouselItems', 'chartData', 'tableData'])
+const CONTENT_TYPES = new Set<BlockProperty['type']>(['text', 'textarea', 'file', 'url', 'carouselItems', 'chartData', 'tableData', 'icon'])
 
 // Onglet rouvert à l'identique d'un clic droit à l'autre : on retouche rarement
 // un seul champ. Mémoire de session ; sans stockage, on repart du premier onglet.

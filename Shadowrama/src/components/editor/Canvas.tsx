@@ -4,6 +4,7 @@ import type { BlockData, MotionPhase, SlideNumbering, SlideBackground } from '..
 import Block from './Block'
 import LivingLayer from './LivingLayer'
 import ParticleLayer from './ParticleLayer'
+import { quietZones } from '../../design/quietZones'
 import SlideNumber from './SlideNumber'
 import { getSlideBackgroundStyle, getSlideLiving, getSlideParticles } from '../../ultra/slideBackground'
 import { snapAxis, nearestTarget } from '../../utils/snapping'
@@ -578,7 +579,7 @@ export default function Canvas({
           {/* En premier enfant : la couche reste sous les blocs sans avoir à
               jouer sur leur z-index. */}
           <LivingLayer living={getSlideLiving(background, ultra)} />
-          <ParticleLayer settings={particles} interactive />
+          <ParticleLayer settings={particles} interactive settled zones={particles?.quiet ? quietZones(blocks) : undefined} />
 
           {snapLines.map((line, i) => (
             <div

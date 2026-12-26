@@ -65,6 +65,8 @@ function restyleBlock(block: BlockData, from: Theme | undefined, to: Theme): Blo
         ...(wasCard && block.borderRadius === from.radius && { borderRadius: to.radius }),
       }
     }
+    case 'icon':
+      return { ...block, ...base, color: translate(block.color, FILL_KEYS, from, to) ?? c.accent }
     case 'chart':
       return {
         ...block, ...base, textColor: c.text, accentColor: c.accent, fontFamily: to.fonts.body,

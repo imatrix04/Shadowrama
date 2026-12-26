@@ -16,6 +16,7 @@ import { normalizeVideoBlock } from './video'
 import { blockMediaKeys } from './blockMedia'
 import { DRAFT_STORE, withStore } from './idb'
 import { DEFAULT_PARTICLES, mergeParticles } from '../ultra/particles'
+import { normalizeForm } from '../ultra/particleForm'
 import type { ParticleSettings } from '../types'
 
 /** Ancien emplacement du brouillon (localStorage), conservé pour la reprise. */
@@ -309,6 +310,18 @@ function normalizeParticles(raw: unknown): ParticleSettings | undefined {
       strength: typeof m.strength === 'number' ? m.strength : DEFAULT_PARTICLES.mouse.strength,
     }
   }
+
+  // Arrivés après la 1.3 : absents d'un fichier plus ancien, qui garde donc son rendu.
+  const share = (v: unknown) => (typeof v === 'number' && v > 0 ? Math.min(1, v) : undefined)
+  const depth = share(p.depth)
+  const quiet = share(p.quiet)
+  const trail = share(p.trail)
+  const form = normalizeForm(p.form)
+  if (depth) partial.depth = depth
+  if (quiet) partial.quiet = quiet
+  if (trail) partial.trail = trail
+  if (p.burst === true) partial.burst = true
+  if (form) partial.form = form
 
   return mergeParticles(partial)
 }
