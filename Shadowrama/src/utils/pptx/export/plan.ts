@@ -133,7 +133,7 @@ export function planExport(slides: Slide[], ultra: boolean, defaults: ExportDefa
     let animated = false
 
     for (const block of ordered) {
-      if (block.motion?.in || block.motion?.out || (block.animation && block.animation.type !== 'none') || block.effects?.float) {
+      if (block.motion?.in || block.motion?.out || block.motion?.emphasis || (block.animation && block.animation.type !== 'none') || block.effects?.float) {
         animated = true
       }
       const blend = block.effects?.blendMode
@@ -234,8 +234,10 @@ function planBackground(
   // Même règle que le rendu (getSlideBackgroundStyle / getSlideParticles) : hors
   // mode Ultra, seule la couleur unie a un effet.
   const particles = ultra && !!background.particles?.enabled && background.particles.count > 0
-  if (particles) {
-    hooks.note('Particules animées : figées dans une image de fond.')
+  const living = ultra && !!background.living
+  if (particles || living) {
+    if (particles) hooks.note('Particules animées : figées dans une image de fond.')
+    if (living) hooks.note('Fond vivant : figé dans une image de fond.')
     return { kind: 'raster', job: hooks.capture(background) }
   }
 

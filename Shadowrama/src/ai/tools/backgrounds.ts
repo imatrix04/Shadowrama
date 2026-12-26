@@ -2,6 +2,8 @@ import type { ParticleSettings, SlideBackground } from '../../types'
 import {
   PARTICLE_MOTIONS, PARTICLE_MOUSE_MODES, PARTICLE_PRESETS, PARTICLE_SHAPES, mergeParticles,
 } from '../../ultra/particles'
+import { DEFAULT_LIVING, LIVING_BACKGROUNDS, MAX_LIVING_COLORS, livingColors, normalizeLiving } from '../../ultra/livingBackground'
+import { resolveTheme } from '../../design/themes'
 import { describeBackground, describeParticles } from './read'
 import {
   MAX_LINKED_PARTICLES, asColor, asImageAttachment, asNumber, asObject, fail,
@@ -37,6 +39,24 @@ export const backgroundTools: ToolFamily = {
           },
         },
         required: ['slide', 'type'],
+      },
+    },
+    {
+      name: 'set_slide_living_background',
+      description:
+        'Pose, modifie ou retire (`kind` à null) un décor animé sur le fond d\'une diapositive, sous les particules et les '
+        + 'blocs (mode Ultra Design uniquement). Les champs omis gardent leur valeur ; sans `colors`, un nouveau décor prend les accents du thème.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          slide: slideRef,
+          kind: { type: ['string', 'null'], enum: [...LIVING_BACKGROUNDS.map(b => b.id), null] },
+          colors: { type: 'array', items: { type: 'string' }, description: `1 à ${MAX_LIVING_COLORS} couleurs.` },
+          speed: { type: 'number', description: '0.1 à 4. 1 = normal.' },
+          opacity: { type: 'number', description: '0.05 à 1. 0.6 par défaut, 0.2 à 0.4 derrière un contenu à lire.' },
+          grain: { type: 'number', description: 'Grain de pellicule, 0 à 1.' },
+        },
+        required: ['slide'],
       },
     },
     {
@@ -137,8 +157,37 @@ export const backgroundTools: ToolFamily = {
       }
       // Les particules vivent dans le fond, mais n'en dépendent pas : on les garde.
       if (previous?.particles) background.particles = previous.particles
+      if (previous?.living) background.living = previous.living
       const next = replaceSlide(slides, i, { ...slides[i], background })
       return ok(next, { slide: i + 1, background: describeBackground(background) }, `Fond de la diapositive ${i + 1}`, i)
+    },
+
+    set_slide_living_background(slides, input, ctx) {
+      if (!ctx.ultra) fail("Les fonds vivants exigent le mode Ultra Design, qui n'est pas activé.")
+      const i = slideIndex(slides, input.slide)
+      const bg: SlideBackground = slides[i].background ?? { type: 'color' }
+      const label = `Fond vivant de la diapositive ${i + 1}`
+      if (input.kind === null) {
+        const plain = { ...bg }
+        delete plain.living
+        return ok(replaceSlide(slides, i, { ...slides[i], background: plain }), { slide: i + 1, living: null }, label, i)
+      }
+      const kind = input.kind === undefined ? bg.living?.kind : LIVING_BACKGROUNDS.find(b => b.id === input.kind)?.id
+      if (!kind) fail(`\`kind\` doit valoir : ${LIVING_BACKGROUNDS.map(b => b.id).join(', ')}, ou null.`)
+      const base = bg.living ?? { ...DEFAULT_LIVING, colors: livingColors(resolveTheme(slides[i].theme)?.colors) }
+      const list = input.colors
+      if (list !== undefined && (!Array.isArray(list) || list.length < 1 || list.length > MAX_LIVING_COLORS)) {
+        fail(`\`colors\` doit contenir de 1 à ${MAX_LIVING_COLORS} couleurs.`)
+      }
+      const living = normalizeLiving({
+        kind,
+        colors: list === undefined ? base.colors : (list as unknown[]).map(c => asColor(c, '`colors`')),
+        speed: input.speed === undefined ? base.speed : asNumber(input.speed, '`speed`', 0.1, 4),
+        opacity: input.opacity === undefined ? base.opacity : asNumber(input.opacity, '`opacity`', 0.05, 1),
+        grain: input.grain === undefined ? base.grain : asNumber(input.grain, '`grain`', 0, 1),
+      })
+      const next = replaceSlide(slides, i, { ...slides[i], background: { ...bg, living } })
+      return ok(next, { slide: i + 1, living }, label, i)
     },
 
     set_slide_particles(slides, input, ctx) {

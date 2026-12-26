@@ -12,9 +12,11 @@ import { runSlideTransition } from '../../ultra/slideTransitionRunner'
 import { matchBlocks } from '../../ultra/morph'
 import type { MorphPair } from '../../ultra/morph'
 import { resolveTheme } from '../../design/themes'
-import { getSlideBackgroundStyle, getSlideParticles } from '../../ultra/slideBackground'
+import { leaveEmphasis, resumeEmphasis, runEmphasis } from '../../ultra/emphasis'
+import { getSlideBackgroundStyle, getSlideLiving, getSlideParticles } from '../../ultra/slideBackground'
 import floatStyles from './BlockFloat.module.css'
 import styles from './PresentationMode.module.css'
+import LivingLayer from './LivingLayer'
 import ParticleLayer from './ParticleLayer'
 import SlideNumber from './SlideNumber'
 import Icon from '../ui/Icon'
@@ -63,7 +65,7 @@ const CONTROLS_HIDE_DELAY_MS = 1500
 const viewSlide = (slide: Slide, ultra: boolean): Slide => ({ ...slide, blocks: slide.blocks.map(b => viewBlock(b, ultra)) })
 
 // Petit composant wrapper qui applique le hook par bloc
-function AnimatedBlockWrapper({ block, isActive, exiting, animate = true, still = false, entranceDelay = 0, ultra, autoRun }: {
+function AnimatedBlockWrapper({ block, isActive, exiting, animate = true, still = false, morphedFrom, entranceDelay = 0, ultra, autoRun }: {
   autoRun?: boolean
   block: BlockData
   isActive: boolean
@@ -72,6 +74,8 @@ function AnimatedBlockWrapper({ block, isActive, exiting, animate = true, still 
   animate?: boolean
   /** Le bloc passe d'une diapositive à l'autre par morphing : ni entrée, ni pose de sortie. */
   still?: boolean
+  /** Bloc de la diapositive précédente dont il prend la suite. */
+  morphedFrom?: number
   /** délai ajouté à l'entrée, le temps que la transition de diapo se termine */
   entranceDelay?: number
   /** Transmis aux blocs qui ont un rendu Ultra propre (carrousel). */
@@ -99,7 +103,7 @@ function AnimatedBlockWrapper({ block, isActive, exiting, animate = true, still 
     if (!animate) {
       if (motionOut) {
         const preset = getPreset(motionOut.preset)
-        if (preset) gsap.set(el, exitRestVars(preset, { opacity, rotation }))
+        if (preset) gsap.set(el, exitRestVars(preset, { opacity, rotation }, motionOut))
       }
       return
     }
@@ -120,6 +124,36 @@ function AnimatedBlockWrapper({ block, isActive, exiting, animate = true, still 
       built.cleanup()
     }
   }, [motionIn, motionOut, exiting, isActive, opacity, rotation, animate, still, entranceDelay])
+
+  // Mise en valeur, une fois le bloc en place.
+  const emphasis = block.motion?.emphasis
+  const emphasisRef = useRef<HTMLDivElement>(null)
+  const entrance = still ? 0
+    : motionIn ? (motionIn.delay ?? 0) + presetDuration(getPreset(motionIn.preset) ?? { steps: [] }, motionIn.speed ?? 1)
+      : block.animation && block.animation.type !== 'none' ? (block.animation.delay ?? 0) + (block.animation.duration ?? 0.6) : 0
+  const latestBlock = useRef(block)
+  useEffect(() => { latestBlock.current = block })
+
+  useEffect(() => {
+    const [frame, content] = [emphasisRef.current, textRef.current]
+    if (!emphasis || !isActive || !frame || !content) return
+    const id = latestBlock.current.id
+    const resumed = resumeEmphasis(animate ? morphedFrom : id, emphasis.preset)
+    // La couche sortante garde la pose où sa diapositive l'a laissée.
+    if (!animate && resumed === undefined) return
+    const running = runEmphasis(
+      { frame, content, block: latestBlock.current }, emphasis,
+      resumed === undefined ? entranceDelay + entrance + (emphasis.delay ?? 0) : 0,
+    )
+    if (!running) return
+    if (resumed !== undefined) running.timeline.totalTime(resumed)
+    if (!animate) running.timeline.pause()
+    return () => {
+      if (animate) leaveEmphasis(id, emphasis.preset, running.timeline)
+      running.timeline.kill()
+      running.cleanup()
+    }
+  }, [emphasis, isActive, animate, morphedFrom, entranceDelay, entrance])
 
   const BlockComponent = BLOCKS_REGISTRY[block.type]
   if (!BlockComponent) return null
@@ -149,6 +183,7 @@ function AnimatedBlockWrapper({ block, isActive, exiting, animate = true, still 
         } as React.CSSProperties : undefined}
       >
         <div className={`${floatStyles.floatInner} ${floatFx ? floatStyles.active : ''}`}>
+          <div ref={emphasisRef} style={{ width: '100%', height: '100%' }}>
           <EffectLayer block={block}>
             <div ref={textRef} style={{ width: '100%', height: '100%' }}>
                             <BlockComponent
@@ -167,6 +202,7 @@ function AnimatedBlockWrapper({ block, isActive, exiting, animate = true, still 
               />
             </div>
           </EffectLayer>
+          </div>
         </div>
       </div>
     </div>
@@ -386,6 +422,7 @@ export default function PresentationMode({ slides, numbering, onClose, ultra, au
         exiting={isExiting && !staying.has(block.id)}
         animate={animate}
         still={still.has(block.id)}
+        morphedFrom={animate ? arrival?.pairs?.find(p => p.to === block.id)?.from : undefined}
         entranceDelay={entranceDelay}
         ultra={ultra}
         autoRun={auto}
@@ -417,12 +454,15 @@ export default function PresentationMode({ slides, numbering, onClose, ultra, au
               >
                 {/* La diapo qui s'en va ne réagit plus au curseur : deux champs
                     interactifs superposés donneraient un rendu confus. */}
+                <LivingLayer living={getSlideLiving(outgoingSlide.background, ultra)} />
                 <ParticleLayer
                   settings={getSlideParticles(outgoingSlide.background, ultra)}
                   interactive={false}
                 />
                 {morphing && (
-                  <div ref={backdropRef} className={styles.morphBackdrop} style={getSlideBackgroundStyle(slide.background, ultra).style} />
+                  <div ref={backdropRef} className={styles.morphBackdrop} style={getSlideBackgroundStyle(slide.background, ultra).style}>
+                    <LivingLayer living={getSlideLiving(slide.background, ultra)} />
+                  </div>
                 )}
                 {renderBlocks(outgoingSlide, true, false, false, 0, staying)}
                 <SlideNumber
@@ -447,6 +487,7 @@ export default function PresentationMode({ slides, numbering, onClose, ultra, au
                 // Pendant un morphing, son fond est joué par la couche sortante (voir morphBackdrop).
                 style={morphing ? { backgroundColor: 'transparent' } : bg.style}
               >
+                {!morphing && <LivingLayer living={getSlideLiving(slide.background, ultra)} />}
                 <ParticleLayer settings={getSlideParticles(slide.background, ultra)} interactive />
                 {renderBlocks(slide, true, exiting, true, arrival ? arrival.delay : transitionSeconds, arrival?.ids)}
                 <SlideNumber

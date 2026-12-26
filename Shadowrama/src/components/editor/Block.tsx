@@ -3,6 +3,7 @@ import type { BlockData, MotionPhase } from '../../types'
 import { BLOCKS_REGISTRY } from '../../blocks'
 import { EffectLayer } from '../../ultra/effects'
 import { viewBlock } from '../../ultra/effectStyle'
+import { runEmphasis } from '../../ultra/emphasis'
 import { buildTimeline, gsapReset } from '../../ultra/timeline'
 import ContextMenu from './ContextMenu'
 import floatStyles from './BlockFloat.module.css'
@@ -82,6 +83,14 @@ export default function Block({
     const el = motionRef.current
     const settings = block.motion?.[phase]
     if (!el || !settings) return
+
+    if (phase === 'emphasis') {
+      const running = textRef.current && runEmphasis({ frame: el, content: textRef.current, block }, settings, 0, true)
+      if (!running) return
+      const stop = () => { running.timeline.kill(); running.cleanup() }
+      running.timeline.eventCallback('onComplete', stop)
+      return stop
+    }
 
     const built = buildTimeline(el, {
       settings,

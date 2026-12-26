@@ -2,11 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import type { SlideNumbering, Slide, SlideBackground, SlideTransitionSettings } from '../../types'
 import { BLOCKS_REGISTRY } from '../../blocks'
 import TransitionPanel from './TransitionPanel'
+import LivingLayer from './LivingLayer'
+import { resolveTheme } from '../../design/themes'
 import ThemePanel from './ThemePanel'
 import BackgroundPanel from './BackgroundPanel'
 import NumberingPanel from './NumberingPanel'
 import TimingPanel from './TimingPanel'
-import { getSlideBackgroundStyle } from '../../ultra/slideBackground'
+import { getSlideBackgroundStyle, getSlideLiving } from '../../ultra/slideBackground'
 import Drawer, { DrawerTitle } from '../ui/Drawer'
 import Icon from '../ui/Icon'
 import type { DrawerTab } from '../ui/Drawer'
@@ -147,6 +149,7 @@ export default function SlidePanel({
         <>
           <DrawerTitle>Arrière-plan</DrawerTitle>
           <BackgroundPanel
+            accents={resolveTheme(slides[currentSlide]?.theme)?.colors}
             slideIndex={currentSlide}
             current={slides[currentSlide]?.background}
             ultra={ultra}
@@ -194,6 +197,7 @@ export default function SlidePanel({
                     className={styles.thumbPreviewBox}
                     style={getSlideBackgroundStyle(slide.background, ultra).style}
                   >
+                    <LivingLayer living={getSlideLiving(slide.background, ultra)} still />
                     <div className={styles.thumbPreviewScaler}>
                       {slide.blocks.map(block => {
                         const Renderer = BLOCKS_REGISTRY[block.type]

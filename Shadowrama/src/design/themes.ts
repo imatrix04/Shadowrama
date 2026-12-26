@@ -1,4 +1,4 @@
-import type { ParticleSettings, SlideTheme } from '../types'
+import type { LivingKind, ParticleSettings, SlideTheme } from '../types'
 import { normalizeHex } from '../utils/color'
 import { contrastRatio, ensureContrast } from './contrast'
 
@@ -34,6 +34,8 @@ export interface Theme {
   radius: number
   /** Ambiance (id de PARTICLE_PRESETS) et retouches ; les couleurs viennent de la palette. */
   particles: { preset: string; tweak?: Partial<ParticleSettings> }
+  /** Fond vivant, aux couleurs d'accent ; grain de 0 à 1. */
+  living?: { kind: LivingKind; grain?: number }
   /** Transition courante, puis celle des moments forts. */
   transitions: { main: string; strong: string }
   /** Mouvements d'entrée du mode Ultra ; on alterne dans chaque liste d'une diapositive à l'autre. */
@@ -46,48 +48,55 @@ export const THEMES: Theme[] = [
     colors: { bg: '#0d1026', bgEnd: '#241a52', surface: '#1c2145', text: '#f4f5ff', muted: '#b4b9dc', accent: '#8f7bff', accent2: '#3fd0ff' },
     fonts: { title: 'Space Grotesk', body: 'Inter' }, boldTitles: true, radius: 18,
     particles: { preset: 'constellation' }, transitions: { main: 'blur-cross', strong: 'cube' },
-    motions: { title: ['words-up', 'blur-in'], item: ['fade-up', 'pop'], hero: ['blur-rush', 'pop-punch'] },
+    living: { kind: 'aurora' },
+    motions: { title: ['words-mask', 'blur-in'], item: ['fade-up', 'stand-up'], hero: ['blur-rush', 'pop-punch'] },
   },
   {
     id: 'aurore', label: 'Aurore', mood: 'innovation, IA, futur, idées créatives', dark: true,
     colors: { bg: '#071e26', bgEnd: '#33205c', surface: '#12323d', text: '#effcfa', muted: '#a9cdd0', accent: '#4ff0c0', accent2: '#c79bff' },
     fonts: { title: 'Bricolage Grotesque', body: 'Inter' }, boldTitles: true, radius: 24,
     particles: { preset: 'nebuleuse' }, transitions: { main: 'blur-cross', strong: 'iris' },
-    motions: { title: ['blur-in', 'wave-chars'], item: ['fade-scale', 'fade-up'], hero: ['blur-rush'] },
+    living: { kind: 'aurora' },
+    motions: { title: ['blur-in', 'flip-chars'], item: ['fade-scale', 'fade-up'], hero: ['blur-rush'] },
   },
   {
     id: 'braise', label: 'Braise', mood: 'énergie, sport, défi, discours mobilisateur', dark: true,
     colors: { bg: '#1c0a0a', bgEnd: '#4a140d', surface: '#38150f', text: '#fff4ec', muted: '#e0b8a6', accent: '#ff8a3d', accent2: '#ffd166' },
     fonts: { title: 'Oswald', body: 'Lato' }, boldTitles: true, radius: 6,
     particles: { preset: 'braises' }, transitions: { main: 'swipe-tilt', strong: 'panel' },
-    motions: { title: ['slide-overshoot', 'pop-punch'], item: ['drop-bounce', 'slide-overshoot'], hero: ['pop-punch'] },
+    living: { kind: 'rays' },
+    motions: { title: ['slide-overshoot', 'pop-punch'], item: ['wipe', 'drop-bounce'], hero: ['pop-punch'] },
   },
   {
     id: 'ocean', label: 'Océan', mood: 'calme, confiance, santé, finance, environnement marin', dark: true,
     colors: { bg: '#06202f', bgEnd: '#0c4660', surface: '#0e3448', text: '#effaff', muted: '#a6cadb', accent: '#45d3f0', accent2: '#8ff0c8' },
     fonts: { title: 'Montserrat', body: 'Lato' }, boldTitles: true, radius: 20,
     particles: { preset: 'bulles' }, transitions: { main: 'blur-cross', strong: 'iris' },
-    motions: { title: ['fade-up', 'words-up'], item: ['fade-up', 'fade-scale'], hero: ['fade-scale', 'blur-in'] },
+    living: { kind: 'waves' },
+    motions: { title: ['wipe', 'words-up'], item: ['fade-up', 'fade-scale'], hero: ['fade-scale', 'blur-in'] },
   },
   {
     id: 'prestige', label: 'Prestige', mood: 'luxe, gala, immobilier, cérémonie, marque haut de gamme', dark: true,
     colors: { bg: '#0f0e0c', bgEnd: '#2a2316', surface: '#221e17', text: '#faf5ea', muted: '#c9bda3', accent: '#e0b75c', accent2: '#f3dfa8' },
     fonts: { title: 'Playfair Display', body: 'Lato' }, boldTitles: true, radius: 2,
     particles: { preset: 'poussiere' }, transitions: { main: 'fade', strong: 'curtain' },
-    motions: { title: ['blur-in', 'words-up'], item: ['fade-up'], hero: ['fade-scale', 'blur-in'] },
+    living: { kind: 'rays', grain: 0.25 },
+    motions: { title: ['words-mask', 'blur-in'], item: ['fade-up'], hero: ['open-center', 'fade-scale'] },
   },
   {
     id: 'neon', label: 'Néon', mood: 'jeu vidéo, musique, soirée, culture jeune', dark: true,
     colors: { bg: '#0b0714', bgEnd: '#2b0a3d', surface: '#20112f', text: '#fdf4ff', muted: '#cdb3dd', accent: '#ff5cc8', accent2: '#3df5ff' },
     fonts: { title: 'Bebas Neue', body: 'Space Grotesk' }, boldTitles: false, radius: 10,
     particles: { preset: 'etoiles' }, transitions: { main: 'swipe-tilt', strong: 'mosaic' },
-    motions: { title: ['wave-chars', 'blur-rush'], item: ['pop', 'fade-up'], hero: ['pop-punch'] },
+    living: { kind: 'grid' },
+    motions: { title: ['glitch-in', 'wave-chars'], item: ['flip-3d-in', 'pop'], hero: ['glitch-in', 'pop-punch'] },
   },
   {
     id: 'foret', label: 'Forêt', mood: 'nature, écologie, agriculture, bien-être', dark: true,
     colors: { bg: '#0d1f16', bgEnd: '#1f4029', surface: '#193524', text: '#f3faf0', muted: '#b3cdb5', accent: '#9bdc6a', accent2: '#f2d479' },
     fonts: { title: 'Montserrat', body: 'Lato' }, boldTitles: true, radius: 22,
     particles: { preset: 'poussiere', tweak: { motion: 'rise' } }, transitions: { main: 'blur-cross', strong: 'zoom-through' },
+    living: { kind: 'rays' },
     motions: { title: ['fade-up', 'words-up'], item: ['fade-up', 'pop'], hero: ['fade-scale'] },
   },
   {
@@ -95,6 +104,7 @@ export const THEMES: Theme[] = [
     colors: { bg: '#1d2925', bgEnd: '#2b3b35', surface: '#2a3a34', text: '#f7f6ee', muted: '#c5cfc7', accent: '#ffe07a', accent2: '#ff9f8f' },
     fonts: { title: 'Caveat', body: 'Inter' }, boldTitles: true, radius: 8,
     particles: { preset: 'poussiere', tweak: { count: 50 } }, transitions: { main: 'slide', strong: 'flip-3d' },
+    living: { kind: 'aurora', grain: 0.3 },
     motions: { title: ['type-chars', 'words-up'], item: ['slide-overshoot', 'fade-up'], hero: ['pop'] },
   },
   {
@@ -102,27 +112,31 @@ export const THEMES: Theme[] = [
     colors: { bg: '#141414', bgEnd: '#262626', surface: '#242424', text: '#f5f5f5', muted: '#b5b5b5', accent: '#f5f5f5', accent2: '#ff7a59' },
     fonts: { title: 'IBM Plex Mono', body: 'Inter' }, boldTitles: true, radius: 0,
     particles: { preset: 'constellation', tweak: { count: 45 } }, transitions: { main: 'slide-up', strong: 'cube' },
-    motions: { title: ['type-chars', 'fade-up'], item: ['fade-up'], hero: ['blur-in'] },
+    living: { kind: 'grid' },
+    motions: { title: ['words-mask', 'type-chars'], item: ['wipe', 'fade-up'], hero: ['blur-in'] },
   },
   {
     id: 'clarte', label: 'Clarté', mood: 'entreprise, bilan, rapport, pitch professionnel clair', dark: false,
     colors: { bg: '#f7f9fd', bgEnd: '#dfe8fb', surface: '#ffffff', text: '#14203a', muted: '#4e5c7a', accent: '#2457e6', accent2: '#0a7a6c' },
     fonts: { title: 'Montserrat', body: 'Inter' }, boldTitles: true, radius: 16,
     particles: { preset: 'constellation', tweak: { count: 50, opacity: 0.45 } }, transitions: { main: 'slide', strong: 'panel' },
-    motions: { title: ['fade-up', 'words-up'], item: ['fade-up', 'pop'], hero: ['fade-scale', 'pop'] },
+    living: { kind: 'waves' },
+    motions: { title: ['words-mask', 'fade-up'], item: ['fade-up', 'pop'], hero: ['fade-scale', 'pop'] },
   },
   {
     id: 'papier', label: 'Papier ancien', mood: 'histoire, littérature, patrimoine, récit', dark: false,
     colors: { bg: '#f5ecd9', bgEnd: '#e6d5b3', surface: '#fdf7ea', text: '#33261a', muted: '#66513b', accent: '#96391f', accent2: '#4f6135' },
     fonts: { title: 'IM Fell English', body: 'Merriweather' }, boldTitles: false, radius: 2,
     particles: { preset: 'poussiere', tweak: { count: 40, opacity: 0.35 } }, transitions: { main: 'fade', strong: 'flip-3d' },
-    motions: { title: ['blur-in', 'words-up'], item: ['fade-up'], hero: ['blur-in'] },
+    living: { kind: 'aurora', grain: 0.35 },
+    motions: { title: ['blur-in', 'words-up'], item: ['fade-up'], hero: ['unfold', 'blur-in'] },
   },
   {
     id: 'pastel', label: 'Pastel', mood: 'enfance, mariage, bien-être, ton doux et amical', dark: false,
     colors: { bg: '#fff3f5', bgEnd: '#e6e4ff', surface: '#ffffff', text: '#3a2a4a', muted: '#6b5a7d', accent: '#b8397a', accent2: '#5b52c9' },
     fonts: { title: 'Bricolage Grotesque', body: 'Lato' }, boldTitles: true, radius: 28,
     particles: { preset: 'bulles', tweak: { count: 35, opacity: 0.4 } }, transitions: { main: 'zoom', strong: 'iris' },
+    living: { kind: 'aurora' },
     motions: { title: ['pop', 'words-up'], item: ['pop', 'fade-up'], hero: ['pop'] },
   },
   {
@@ -130,14 +144,16 @@ export const THEMES: Theme[] = [
     colors: { bg: '#fff6df', bgEnd: '#ffdcb0', surface: '#fffdf6', text: '#3a2208', muted: '#6e4d26', accent: '#c23b10', accent2: '#0c7181' },
     fonts: { title: 'Bricolage Grotesque', body: 'Inter' }, boldTitles: true, radius: 20,
     particles: { preset: 'confettis', tweak: { count: 60 } }, transitions: { main: 'slide', strong: 'panel' },
-    motions: { title: ['slide-overshoot', 'wave-chars'], item: ['pop', 'drop-bounce'], hero: ['pop-punch'] },
+    living: { kind: 'waves' },
+    motions: { title: ['slide-overshoot', 'wave-chars'], item: ['pop', 'swing-down'], hero: ['pop-punch'] },
   },
   {
     id: 'editorial', label: 'Éditorial', mood: 'magazine, culture, mode, portfolio, opinion', dark: false,
     colors: { bg: '#fafaf7', bgEnd: '#ecebe4', surface: '#ffffff', text: '#161616', muted: '#565650', accent: '#c4161c', accent2: '#161616' },
     fonts: { title: 'Playfair Display', body: 'Inter' }, boldTitles: true, radius: 0,
     particles: { preset: 'poussiere', tweak: { count: 30, opacity: 0.3 } }, transitions: { main: 'slide-up', strong: 'curtain' },
-    motions: { title: ['words-up', 'fade-up'], item: ['fade-up'], hero: ['fade-scale', 'blur-in'] },
+    living: { kind: 'aurora', grain: 0.2 },
+    motions: { title: ['words-mask', 'rise-mask'], item: ['wipe', 'fade-up'], hero: ['open-center', 'blur-in'] },
   },
 ]
 

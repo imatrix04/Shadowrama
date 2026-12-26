@@ -1,4 +1,4 @@
-import type { ParticleSettings, SlideBackground } from '../types'
+import type { LivingBackground, ParticleSettings, SlideBackground } from '../types'
 import { mergeParticles } from './particles'
 import { resolveMedia } from '../utils/mediaStore'
 
@@ -86,6 +86,10 @@ export function getSlideBackgroundStyle(
 
   return { style: {}, animated: false }
 }
+
+/** Décor animé à afficher : comme les autres réglages Ultra, inerte hors du mode. */
+export const getSlideLiving = (background: SlideBackground | undefined, ultra: boolean): LivingBackground | undefined =>
+  ultra ? background?.living : undefined
 
 export function getSlideParticles(
   background: SlideBackground | undefined,

@@ -121,6 +121,17 @@ export interface Keyframe {
   skewX?: number
   skewY?: number
   blur?: number
+  /** Décalages en pourcentage de la taille du bloc (ou du fragment de texte). */
+  xPercent?: number
+  yPercent?: number
+  /** Rotations 3D, en degrés. */
+  rotateX?: number
+  rotateY?: number
+  /** Partie masquée depuis chaque bord : haut, droite, bas, gauche, en pourcentage.
+   *  Négatif : la zone visible déborde du bloc, pour ne pas rogner une ombre. */
+  inset?: [number, number, number, number]
+  /** Écart entre les couches rouge et cyan d'une image « glitch », en pixels. */
+  chroma?: number
 }
 
 export interface AnimationStep {
@@ -130,17 +141,31 @@ export interface AnimationStep {
   ease?: string
 }
 
-export type MotionPhase = 'in' | 'out'
+/** `emphasis` : mise en valeur, jouée une fois le bloc en place. */
+export type MotionPhase = 'in' | 'out' | 'emphasis'
+
+/** Côté d'où vient (entrée) ou vers lequel part (sortie) un mouvement. */
+export type MotionSide = 'left' | 'top' | 'right' | 'bottom'
 
 export interface MotionPreset {
   id: string
   label: string
   tier: 'basic' | 'ultra'
   phase: MotionPhase
-  family: 'fondu' | 'glissement' | 'echelle' | 'rotation' | 'flou' | 'texte'
+  family: 'fondu' | 'glissement' | 'echelle' | 'rotation' | 'flou' | 'texte' | 'masque' | '3d' | 'effet' | 'boucle'
   from: Keyframe
   steps: AnimationStep[]
   split?: 'chars' | 'words'
+  /** Côté d'origine. Présent : le mouvement peut venir des quatre côtés. */
+  side?: MotionSide
+  /** Point fixe d'une rotation 3D, en pourcentage du bloc. Absent = le centre. */
+  origin?: [number, number]
+  /** Mise en valeur : secondes de repos entre deux passages. */
+  pause?: number
+  /** Mise en valeur à mécanique propre (voir ultra/emphasis). `steps` n'en donne que la durée. */
+  kind?: 'shine' | 'kenburns'
+  /** Types de blocs sur lesquels le mouvement a un effet. Absent = tous. */
+  only?: string[]
 }
 
 /** Réglages d'une phase sur un bloc donné. */
@@ -152,11 +177,18 @@ export interface MotionSettings {
   delay?: number
   /** Décalage entre les fragments d'un texte découpé, en secondes. */
   stagger?: number
+  /** Côté choisi, pour un mouvement qui en a un. Absent = celui du preset. */
+  side?: MotionSide
+  /** Ampleur, 0.25 à 2. 1 = celle du preset. */
+  intensity?: number
+  /** Mise en valeur : false la joue une seule fois. */
+  loop?: boolean
 }
 
 export interface BlockMotion {
   in?: MotionSettings
   out?: MotionSettings
+  emphasis?: MotionSettings
 }
 
 // Champs communs à TOUS les blocs, quel que soit leur type.
@@ -549,6 +581,20 @@ export interface ParticleSettings {
   imageTint?: boolean
 }
 
+export type LivingKind = 'aurora' | 'waves' | 'rays' | 'grid'
+
+/** Décor animé posé sur le fond (voir ultra/livingBackground). */
+export interface LivingBackground {
+  kind: LivingKind
+  /** 1 à 4 couleurs « #rrggbb ». */
+  colors: string[]
+  speed: number
+  /** 0–1. */
+  opacity: number
+  /** Grain de pellicule, 0–1. */
+  grain: number
+}
+
 /**
  * Fond d'une diapositive.
  *
@@ -572,6 +618,8 @@ export interface SlideBackground {
   overlay?: { color: string; opacity: number }
   /** Champ de particules animé, indépendant du type de fond. */
   particles?: ParticleSettings
+  /** Décor animé, sous les particules et indépendant du type de fond. */
+  living?: LivingBackground
 }
 
 export interface Slide {

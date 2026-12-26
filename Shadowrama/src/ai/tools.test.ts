@@ -233,6 +233,32 @@ describe('executeTool — diapositives', () => {
       .slides[0].background?.type).toBe('gradient')
   })
 
+  it('règle côté, intensité et mise en valeur, et refuse ce qui n’a pas de sens', () => {
+    const added = apply(blank(), 'add_block', { slide: 1, type: 'text', props: { content: 'x' } }, ultra)
+    const id = added.slides[0].blocks[0].id
+    const motion = (input: object, ctx = ultra) => executeTool(added.slides, 'set_block_motion', { slide: 1, id, ...input }, ctx)
+    expect(motion({ phase: 'in', preset: 'wipe', side: 'top' }).slides[0].blocks[0].motion?.in).toEqual({ preset: 'wipe', side: 'top' })
+    expect(motion({ phase: 'emphasis', preset: 'pulse', intensity: 0.5, loop: false }).slides[0].blocks[0].motion?.emphasis)
+      .toEqual({ preset: 'pulse', intensity: 0.5, loop: false })
+    for (const bad of [
+      { phase: 'in', preset: 'pulse' }, { phase: 'in', preset: 'fade', side: 'left' }, { phase: 'in', preset: 'fade', intensity: 1 },
+      { phase: 'in', preset: 'wipe', loop: true }, { phase: 'emphasis', preset: 'ken-burns' }, { phase: 'in', preset: 'wipe', side: 'nord' },
+    ]) expect(motion(bad).isError, JSON.stringify(bad)).toBe(true)
+    expect(motion({ phase: 'emphasis', preset: 'pulse' }, basic).isError).toBe(true)
+  })
+
+  it('pose, modifie et retire un fond vivant', () => {
+    const tool = 'set_slide_living_background'
+    const posed = apply(blank(), tool, { slide: 1, kind: 'waves', colors: ['#ff0000'], opacity: 0.3 }, ultra)
+    expect(posed.slides[0].background?.living).toMatchObject({ kind: 'waves', colors: ['#ff0000'], opacity: 0.3 })
+    const recolored = apply(posed.slides, 'set_slide_background', { slide: 1, type: 'color', color: '#101020' }, ultra)
+    expect(recolored.slides[0].background?.living?.kind).toBe('waves')
+    expect(apply(recolored.slides, tool, { slide: 1, speed: 2 }, ultra).slides[0].background?.living).toMatchObject({ kind: 'waves', speed: 2 })
+    expect(apply(posed.slides, tool, { slide: 1, kind: null }, ultra).slides[0].background).not.toHaveProperty('living')
+    expect(executeTool(blank(), tool, { slide: 1 }, ultra).isError).toBe(true)
+    expect(executeTool(blank(), tool, { slide: 1, kind: 'waves' }, basic).isError).toBe(true)
+  })
+
   it('valide les transitions et les mouvements (existence, phase, niveau)', () => {
     expect(apply(blank(), 'set_slide_transition', { slide: 1, preset: 'fade' }).slides[0].transition).toEqual({ preset: 'fade' })
     expect(executeTool(blank(), 'set_slide_transition', { slide: 1, preset: 'nope' }, basic).isError).toBe(true)

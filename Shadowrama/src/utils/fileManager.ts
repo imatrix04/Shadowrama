@@ -8,6 +8,7 @@ import { normalizeCells } from './table'
 import { normalizeFontFamily } from './fonts'
 import { DEFAULT_NUMBERING, normalizeNumbering } from './numbering'
 import { normalizeTheme } from '../design/themes'
+import { normalizeLiving } from '../ultra/livingBackground'
 import { PptxFormatError, importPptx } from './pptx/import'
 import type { ImportReport } from './pptx/import'
 import { sanitizeWebUrl } from './webUrl'
@@ -251,6 +252,9 @@ function normalizeBackground(raw: unknown): SlideBackground | undefined {
 
   const particles = normalizeParticles(b.particles)
   if (particles) background.particles = particles
+
+  const living = normalizeLiving(b.living)
+  if (living) background.living = living
 
   return background
 }

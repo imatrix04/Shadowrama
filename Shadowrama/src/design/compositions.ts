@@ -3,6 +3,7 @@ import type {
 } from '../types'
 import { getBlockConfig } from '../blocks'
 import { nextId } from '../utils/ids'
+import { getPreset } from '../ultra/presets'
 import { inkOn, mixHex, withAlpha } from './contrast'
 import { rich, sceneBackground, sceneMotion, sceneTransition } from './scene'
 import type { AnimatedText, Role, Stage } from './scene'
@@ -659,8 +660,12 @@ function animate(parts: Part[], stage: Stage): BlockData[] {
 
     const effects = block.effects && { ...block.effects }
     // Le dégradé de texte disparaît pendant une entrée lettre par lettre ou mot par mot.
-    const split = ['type-chars', 'wave-chars', 'words-up'].includes(settings.preset)
+    const split = !!getPreset(settings.preset)?.split
     if (effects?.gradient && split) delete effects.gradient
+    // Une fois en place, une photo reste vivante et l'élément à retenir accroche la lumière.
+    const emphasis = !rich(stage) ? undefined
+      : block.type === 'image' ? { preset: 'ken-burns' }
+        : role === 'hero' && stage.level === 'spectaculaire' ? { preset: 'shine', delay: 1 } : undefined
     const round = (n: number | undefined) => Math.round(n ?? 0)
     return {
       ...getBlockConfig(block.type)?.defaultProps,
@@ -668,7 +673,7 @@ function animate(parts: Part[], stage: Stage): BlockData[] {
       x: round(block.x), y: round(block.y), width: round(block.width), height: round(block.height),
       ...(block.type === 'chart' && { animDelay: Math.round((delay + 0.2) * 100) / 100 }),
       effects: effects && Object.keys(effects).length > 0 ? effects : undefined,
-      motion: { in: settings },
+      motion: { in: settings, ...(emphasis && { emphasis }) },
       id: nextId(),
     } as BlockData
   })

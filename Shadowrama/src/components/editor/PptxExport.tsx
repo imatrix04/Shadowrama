@@ -3,13 +3,14 @@ import { flushSync } from 'react-dom'
 import type { BlockData, Slide, SlideNumbering } from '../../types'
 import { BLOCKS_REGISTRY } from '../../blocks'
 import { EffectLayer } from '../../ultra/effects'
-import { getSlideBackgroundStyle, getSlideParticles } from '../../ultra/slideBackground'
+import { getSlideBackgroundStyle, getSlideLiving, getSlideParticles } from '../../ultra/slideBackground'
 import { getMediaBlob } from '../../utils/mediaStore'
 import { recoverAlpha, roundCorners, settle, toJpeg, wait } from '../../utils/pptx/export/capture'
 import { FALLBACK_DEFAULTS, planExport } from '../../utils/pptx/export/plan'
 import type { CaptureJob, ExportDefaults } from '../../utils/pptx/export/plan'
 import { buildPptx } from '../../utils/pptx/export/write'
 import type { ExportReport, RasterImage } from '../../utils/pptx/export/write'
+import LivingLayer from './LivingLayer'
 import ParticleLayer from './ParticleLayer'
 import styles from './PptxExport.module.css'
 
@@ -314,6 +315,7 @@ function Content({ view, ultra }: { view: View; ultra: boolean }) {
           overflow: 'hidden', backgroundColor: 'var(--slide-bg)', ...bg.style,
         }}
       >
+        <LivingLayer living={getSlideLiving(job.background, ultra)} still />
         <ParticleLayer settings={getSlideParticles(job.background, ultra)} interactive={false} />
       </div>
     )

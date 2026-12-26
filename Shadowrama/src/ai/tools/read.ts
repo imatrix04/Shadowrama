@@ -1,5 +1,6 @@
 import { BLOCKS_CONFIG, getBlockProperties } from '../../blocks'
 import type { BlockData, ParticleSettings, Slide, SlideBackground } from '../../types'
+import { LIVING_BACKGROUNDS } from '../../ultra/livingBackground'
 import { PARTICLE_MOTIONS, PARTICLE_PRESETS, PARTICLE_SHAPES } from '../../ultra/particles'
 import { MOTION_PRESETS, presetDuration } from '../../ultra/presets'
 import { availableTransitions } from '../../ultra/slideTransitions'
@@ -21,17 +22,19 @@ export function describeParticles(p: ParticleSettings): Omit<ParticleSettings, '
 
 export function describeBackground(bg: SlideBackground | undefined): unknown {
   if (!bg) return { type: 'color', color: 'défaut du thème' }
-  const particles = bg.particles?.enabled
-    ? { particles: describeParticles(bg.particles) }
-    : {}
+  // Ce qui se pose par-dessus n'importe quel type de fond.
+  const layers = {
+    ...(bg.living && { living: bg.living }),
+    ...(bg.particles?.enabled && { particles: describeParticles(bg.particles) }),
+  }
   const overlay = bg.overlay && bg.overlay.opacity > 0 ? { overlay: bg.overlay } : {}
   if (bg.type === 'gradient' && bg.gradient) {
-    return { type: 'gradient', ...bg.gradient, animated: !!bg.animated, ...overlay, ...particles }
+    return { type: 'gradient', ...bg.gradient, animated: !!bg.animated, ...overlay, ...layers }
   }
   if (bg.type === 'image') {
-    return { type: 'image', media: bg.image ? 'rempli' : 'vide', fit: bg.imageFit ?? 'cover', ...overlay, ...particles }
+    return { type: 'image', media: bg.image ? 'rempli' : 'vide', fit: bg.imageFit ?? 'cover', ...overlay, ...layers }
   }
-  return { type: 'color', color: bg.color, ...particles }
+  return { type: 'color', color: bg.color, ...layers }
 }
 
 /** Bloc tel que le voit le modèle : jamais de clé média ni de données binaires. */
@@ -82,6 +85,8 @@ export function reference(ctx: ToolContext) {
       .map(p => ({ id: p.id, label: p.label, phase: p.phase, family: p.family, seconds: Math.round(presetDuration(p) * 100) / 100,
         // Sans ce repère, le modèle pose un effet « lettre par lettre » sur une forme, où rien n'est découpé.
         ...(p.split && { onlyFor: ['text', 'title'] }),
+        ...(p.only && { onlyFor: p.only }),
+        ...(p.side && { side: p.side }),
       })),
     slideTransitions: availableTransitions(ctx.ultra).map(t => ({ id: t.id, label: t.label, seconds: t.duration, ...(t.hint && { note: t.hint }) })),
     numbering: {
@@ -98,11 +103,12 @@ export function reference(ctx: ToolContext) {
     ...(ctx.ultra && {
       effects: EFFECT_KEYS,
       particlePresets: PARTICLE_PRESETS.map(p => ({ id: p.id, label: p.label })),
+      livingBackgrounds: LIVING_BACKGROUNDS.map(b => ({ id: b.id, label: b.label, note: b.hint })),
       particleShapes: PARTICLE_SHAPES.map(s => s.value),
       particleMotions: PARTICLE_MOTIONS.map(m => m.value),
     }),
     ultraDesign: ctx.ultra,
-    unavailable: ctx.ultra ? [] : ['dégradés et images de fond', "particules d'arrière-plan", 'effets visuels des blocs', 'bloc page web', 'mouvements et transitions avancés'],
+    unavailable: ctx.ultra ? [] : ['dégradés et images de fond', "particules d'arrière-plan", 'fonds vivants', 'effets visuels des blocs', 'bloc page web', 'mouvements et transitions avancés'],
   }
 }
 

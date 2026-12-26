@@ -95,7 +95,7 @@ export const blockTools: ToolFamily = {
       if (slide.blocks.length >= MAX_BLOCKS_PER_SLIDE) fail(`Limite de ${MAX_BLOCKS_PER_SLIDE} blocs par diapositive atteinte.`)
 
       const props = validateProps(type, input.props)
-      const motion = input.motion === undefined ? undefined : { in: asMotion(asObject(input.motion, '`motion`'), 'in', ctx) }
+      const motion = input.motion === undefined ? undefined : { in: asMotion(asObject(input.motion, '`motion`'), 'in', ctx, type) }
       const effects = input.effects === undefined ? undefined : asEffects(asObject(input.effects, '`effects`'), undefined, ctx)
       const block = {
         x: 100, y: 100, width: 200, height: 60,

@@ -295,15 +295,19 @@
   0%, 100% {
     opacity: var(--demo-o0);
     transform: translate(var(--demo-x0), var(--demo-y0))
+               perspective(60px) rotateX(var(--demo-rx0, 0deg)) rotateY(var(--demo-ry0, 0deg))
                rotate(var(--demo-r0)) scale(var(--demo-s0))
                skew(var(--demo-kx0), var(--demo-ky0));
+    clip-path: var(--demo-c0, inset(-50%));
     filter: blur(var(--demo-b0));
   }
   20%, 75% {
     opacity: var(--demo-o1);
     transform: translate(var(--demo-x1), var(--demo-y1))
+               perspective(60px) rotateX(var(--demo-rx1, 0deg)) rotateY(var(--demo-ry1, 0deg))
                rotate(var(--demo-r1)) scale(var(--demo-s1))
                skew(var(--demo-kx1), var(--demo-ky1));
+    clip-path: var(--demo-c1, inset(-50%));
     filter: blur(var(--demo-b1));
   }
 }
@@ -870,6 +874,35 @@
   animation-name: demoMosaic;
 }
 
+/* Mises en valeur à mécanique propre. */
+.motionPreview[data-kind='shine'] .motionChip,
+.motionPreview[data-kind='kenburns'] .motionChip {
+  width: 34px;
+  height: 18px;
+  border-radius: 3px;
+}
+
+.motionPreview[data-kind='shine'] .motionChip {
+  background-image: linear-gradient(110deg, var(--editor-text-dim) 42%, #fff 50%, var(--editor-text-dim) 58%);
+  background-size: 300% 100%;
+  animation-name: demoShine;
+}
+
+.motionPreview[data-kind='kenburns'] .motionChip {
+  background-image: radial-gradient(circle at 60% 45%, var(--editor-text) 0 22%, var(--editor-text-dim) 24%);
+  animation-name: demoKenburns;
+}
+
+@keyframes demoShine {
+  0%, 20% { background-position: 100% 0; }
+  70%, 100% { background-position: 0 0; }
+}
+
+@keyframes demoKenburns {
+  0%, 100% { background-size: 100% 100%; background-position: 50% 50%; }
+  50% { background-size: 190% 190%; background-position: 50% 50%; }
+}
+
 .motionPreview[data-kind='morph'] .motionChip {
   width: 34px;
   height: 16px;
@@ -1025,3 +1058,7 @@
 
 .motionReplay:hover { background: var(--accent); color: var(--on-accent); }
 .motionReplay:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.spaced {
+  margin-bottom: 10px;
+}

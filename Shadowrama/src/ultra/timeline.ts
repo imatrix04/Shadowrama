@@ -1,6 +1,6 @@
 import gsap from 'gsap'
 import type { Keyframe, MotionPreset, MotionSettings } from '../types'
-import { getPreset } from './presets'
+import { getPreset, resolvePreset } from './presets'
 
 /** État de repos du bloc, à ne jamais écraser (voir useBlockAnimation). */
 export interface RestState {
@@ -25,6 +25,20 @@ export function toTweenVars(frame: Keyframe, rest: RestState): gsap.TweenVars {
   if (frame.skewX !== undefined) vars.skewX = frame.skewX
   if (frame.skewY !== undefined) vars.skewY = frame.skewY
   vars.rotation = rest.rotation + (frame.rotate ?? 0)
+  if (frame.xPercent !== undefined) vars.xPercent = frame.xPercent
+  if (frame.yPercent !== undefined) vars.yPercent = frame.yPercent
+  if (frame.rotateX !== undefined) vars.rotationX = frame.rotateX
+  if (frame.rotateY !== undefined) vars.rotationY = frame.rotateY
+  if (frame.rotateX !== undefined || frame.rotateY !== undefined) vars.transformPerspective = 900
+  if (frame.inset) {
+    // Un polygone plutôt que `inset()` : le navigateur abrège ce dernier quand les
+    // quatre valeurs sont égales, et GSAP ne saurait plus passer de l'un à l'autre.
+    const [t, r, b, l] = frame.inset
+    vars.clipPath = `polygon(${l}% ${t}%, ${100 - r}% ${t}%, ${100 - r}% ${100 - b}%, ${l}% ${100 - b}%)`
+  }
+  if (frame.chroma !== undefined) {
+    vars.filter = `drop-shadow(${frame.chroma}px 0px 0px rgba(255, 45, 111, 0.8)) drop-shadow(${-frame.chroma}px 0px 0px rgba(31, 224, 255, 0.8))`
+  }
   if (frame.blur !== undefined) {
     vars.filter = frame.blur > 0 ? `blur(${frame.blur}px)` : 'blur(0px)'
   }
@@ -47,12 +61,19 @@ export function splitText(el: HTMLElement, mode: 'chars' | 'words'): {
   const original = el.innerHTML
   const text = el.innerText
 
-  const pieces = mode === 'chars'
-    ? Array.from(text)
-    : text.split(/(\s+)/)
+  const pieces = text.split(/(\s+)/)
 
   el.textContent = ''
   const fragments: HTMLElement[] = []
+  const addFragment = (parent: HTMLElement, content: string) => {
+    const span = document.createElement('span')
+    span.className = CHAR_CLASS
+    span.textContent = content
+    span.style.display = 'inline-block'
+    span.style.willChange = 'transform, opacity'
+    parent.appendChild(span)
+    fragments.push(span)
+  }
 
   for (const piece of pieces) {
     // Les espaces restent du texte brut : les envelopper casserait le retour
@@ -61,13 +82,17 @@ export function splitText(el: HTMLElement, mode: 'chars' | 'words'): {
       el.appendChild(document.createTextNode(piece))
       continue
     }
-    const span = document.createElement('span')
-    span.className = CHAR_CLASS
-    span.textContent = piece
-    span.style.display = 'inline-block'
-    span.style.willChange = 'transform, opacity'
-    el.appendChild(span)
-    fragments.push(span)
+    if (!piece) continue
+    if (mode === 'words') {
+      addFragment(el, piece)
+      continue
+    }
+    // Les lettres d'un mot restent groupées : sinon le retour à la ligne le couperait
+    // en deux, et le texte sauterait en reprenant sa forme à la fin.
+    const word = document.createElement('span')
+    word.style.display = 'inline-block'
+    el.appendChild(word)
+    for (const char of Array.from(piece)) addFragment(word, char)
   }
 
   return {
@@ -75,6 +100,10 @@ export function splitText(el: HTMLElement, mode: 'chars' | 'words'): {
     restore: () => { el.innerHTML = original },
   }
 }
+
+/** Point fixe du mouvement. Un bloc déjà tourné garde le sien, sinon il changerait de place. */
+const originVars = (preset: MotionPreset, rest: RestState): gsap.TweenVars =>
+  preset.origin && !rest.rotation ? { transformOrigin: `${preset.origin[0]}% ${preset.origin[1]}%` } : {}
 
 export interface BuildOptions {
   settings: MotionSettings
@@ -97,8 +126,9 @@ export interface BuiltTimeline {
  * en cascade plutôt que l'élément entier.
  */
 export function buildTimeline(target: HTMLElement, options: BuildOptions): BuiltTimeline | null {
-  const preset: MotionPreset | undefined = options.preset ?? getPreset(options.settings.preset)
-  if (!preset) return null
+  const base: MotionPreset | undefined = options.preset ?? getPreset(options.settings.preset)
+  if (!base) return null
+  const preset = resolvePreset(base, options.settings)
 
   const speed = options.settings.speed && options.settings.speed > 0 ? options.settings.speed : 1
 
@@ -121,7 +151,7 @@ export function buildTimeline(target: HTMLElement, options: BuildOptions): Built
   // Appliqué immédiatement, HORS de la timeline : sinon ce .set() hériterait
   // du délai de la timeline et le bloc resterait visible (à son état de repos)
   // pendant tout le délai, au lieu d'être caché dès le montage.
-  gsap.set(animated, toTweenVars(preset.from, options.rest))
+  gsap.set(animated, { ...toTweenVars(preset.from, options.rest), ...originVars(preset, options.rest) })
 
   const timeline = gsap.timeline({ delay: options.settings.delay ?? 0 })
 
@@ -134,16 +164,25 @@ export function buildTimeline(target: HTMLElement, options: BuildOptions): Built
     })
   }
 
+  // En place, plus rien ne doit rogner une ombre, ni décaler le pivot du mouvement suivant.
+  if (preset.phase === 'in' && !Array.isArray(animated)) {
+    const frames = [preset.from, ...preset.steps.map(s => s.to)]
+    if (frames.some(f => f.inset)) timeline.set(target, { clipPath: 'none' })
+    if (frames.some(f => f.chroma !== undefined)) timeline.set(target, { filter: 'none' })
+    if (preset.origin) timeline.set(target, { transformOrigin: '50% 50%' })
+  }
+
   return { timeline, cleanup }
 }
 
 /** Remet un élément animé dans son état de repos, sans transition. */
 export function gsapReset(el: HTMLElement, opacity: number) {
-  gsap.set(el, { clearProps: 'transform,filter', opacity })
+  gsap.set(el, { clearProps: 'transform,transformOrigin,filter,clipPath', opacity })
 }
 
-export function exitRestVars(preset: MotionPreset, rest: RestState): gsap.TweenVars {
+export function exitRestVars(base: MotionPreset, rest: RestState, settings: MotionSettings): gsap.TweenVars {
+  const preset = resolvePreset(base, settings)
   let merged: Keyframe = {}
   for (const step of preset.steps) merged = { ...merged, ...step.to }
-  return toTweenVars(merged, rest)
+  return { ...toTweenVars(merged, rest), ...originVars(preset, rest) }
 }

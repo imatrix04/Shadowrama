@@ -2,9 +2,10 @@ import { useRef, useState, useEffect, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import type { BlockData, MotionPhase, SlideNumbering, SlideBackground } from '../../types'
 import Block from './Block'
+import LivingLayer from './LivingLayer'
 import ParticleLayer from './ParticleLayer'
 import SlideNumber from './SlideNumber'
-import { getSlideBackgroundStyle, getSlideParticles } from '../../ultra/slideBackground'
+import { getSlideBackgroundStyle, getSlideLiving, getSlideParticles } from '../../ultra/slideBackground'
 import { snapAxis, nearestTarget } from '../../utils/snapping'
 import { boundsOf } from '../../utils/alignment'
 import styles from './Canvas.module.css'
@@ -576,6 +577,7 @@ export default function Canvas({
         >
           {/* En premier enfant : la couche reste sous les blocs sans avoir à
               jouer sur leur z-index. */}
+          <LivingLayer living={getSlideLiving(background, ultra)} />
           <ParticleLayer settings={particles} interactive />
 
           {snapLines.map((line, i) => (

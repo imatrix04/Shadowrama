@@ -28,6 +28,9 @@ const FAMILY_LABELS: Record<string, string> = {
   rotation: 'Rotations',
   flou: 'Flous',
   texte: 'Texte découpé',
+  masque: 'Masques',
+  '3d': '3D',
+  effet: 'Effets',
 }
 
 function dotClass(position: NumberingPosition): string {

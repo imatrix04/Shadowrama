@@ -1,6 +1,7 @@
 import type { DesignLevel } from '../ai/designLevel'
 import type { BlockData, Slide, TextBlockData, TitleBlockData } from '../types'
 import { blend, contrastRatio, parseColor } from './contrast'
+import { getLiving } from '../ultra/livingBackground'
 import { fitFontSize, measureText } from './textMetrics'
 import type { TextStyle } from './textMetrics'
 
@@ -65,6 +66,16 @@ const paintOrder = (blocks: BlockData[]) =>
 
 /** Couleurs possibles du fond ; null si c'est une image sans voile suffisant. */
 function slideColors(slide: Slide, ultra: boolean): string[] | null {
+  const colors = plainColors(slide, ultra)
+  const living = ultra ? slide.background?.living : undefined
+  if (!colors || !living) return colors
+  // Le décor bouge : un texte peut avoir derrière lui le fond nu comme sa couleur la plus dense.
+  const share = getLiving(living.kind).peak * living.opacity
+  const tints = living.colors.map(parseColor).filter(c => !!c)
+  return colors.flatMap(under => [under, ...tints.map(c => blend(c, under, share))])
+}
+
+function plainColors(slide: Slide, ultra: boolean): string[] | null {
   const bg = slide.background
   // Fond par défaut du canvas : son thème n'est pas connu ici, on ne juge pas.
   if (!bg) return null

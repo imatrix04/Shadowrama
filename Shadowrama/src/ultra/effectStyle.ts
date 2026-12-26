@@ -89,7 +89,7 @@ function stripUltraMotion(motion: BlockMotion | undefined): BlockMotion | undefi
   if (!motion) return motion
   const keepIn = motion.in && getPreset(motion.in.preset)?.tier !== 'ultra'
   const keepOut = motion.out && getPreset(motion.out.preset)?.tier !== 'ultra'
-  if (keepIn && keepOut) return motion
+  if (keepIn && keepOut && !motion.emphasis) return motion
   if (!keepIn && !keepOut) return undefined
   return { in: keepIn ? motion.in : undefined, out: keepOut ? motion.out : undefined }
 }

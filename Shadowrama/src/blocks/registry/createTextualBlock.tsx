@@ -137,6 +137,9 @@ export function createTextualBlock(defaultFontSize: number) {
             outline: isEditing ? '2px solid var(--accent)' : 'none',
             borderRadius: 'var(--r-sm)',
             padding: '4px 6px',
+            // Le dégradé s'arrête au bord de la boîte : sans cette marge, compensée
+            // dessous, un interligne serré rogne le bas des g, p et q.
+            ...(block.effects?.gradient && { paddingBottom: 'calc(4px + 0.2em)', marginBottom: '-0.2em' }),
             minHeight: '1em',
             cursor: isEditing ? 'text' : 'inherit',
             boxSizing: 'border-box',

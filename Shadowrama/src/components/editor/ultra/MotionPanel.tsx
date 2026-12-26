@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import type { BlockData, MotionPhase, MotionPreset, MotionSettings } from '../../../types'
-import { presetsForPhase, presetDuration, getPreset } from '../../../ultra/presets'
+import type { BlockData, MotionPhase, MotionPreset, MotionSettings, MotionSide } from '../../../types'
+import { presetsForPhase, presetDuration, getPreset, hasIntensity } from '../../../ultra/presets'
 import { previewStyle } from '../../../ultra/presetPreview'
 import Icon from '../../ui/Icon'
+import { Segmented, SwitchRow } from '../PanelWidgets'
 import styles from '../PanelControls.module.css'
 
 interface Props {
@@ -18,10 +19,18 @@ interface Props {
 
 const PHASES: { value: MotionPhase; label: string; hint: string }[] = [
   { value: 'in', label: 'Entrée', hint: "Comment le bloc apparaît" },
+  { value: 'emphasis', label: 'Accent', hint: 'Comment le bloc attire l’œil une fois en place' },
   { value: 'out', label: 'Sortie', hint: 'Comment le bloc disparaît' },
 ]
 
-const FAMILY_ORDER = ['fondu', 'glissement', 'echelle', 'rotation', 'flou', 'texte']
+const SIDE_OPTIONS: { value: MotionSide; label: string }[] = [
+  { value: 'left', label: 'Gauche' },
+  { value: 'top', label: 'Haut' },
+  { value: 'right', label: 'Droite' },
+  { value: 'bottom', label: 'Bas' },
+]
+
+const FAMILY_ORDER = ['fondu', 'glissement', 'echelle', 'rotation', 'flou', 'masque', '3d', 'effet', 'texte', 'boucle']
 
 const FAMILY_LABELS: Record<string, string> = {
   fondu: 'Fondu',
@@ -30,6 +39,10 @@ const FAMILY_LABELS: Record<string, string> = {
   rotation: 'Rotation',
   flou: 'Flou',
   texte: 'Texte',
+  masque: 'Masque',
+  '3d': '3D',
+  effet: 'Effet',
+  boucle: 'Accent',
 }
 
 const MIN_DURATION = 0.2
@@ -51,7 +64,7 @@ export default function MotionPanel({ block, ultra, onUpdate, onGestureStart, on
   const motion = block.motion ?? {}
   const current = motion[phase]
   const preset = getPreset(current?.preset)
-  const presets = presetsForPhase(phase, ultra)
+  const presets = presetsForPhase(phase, ultra).filter(p => !p.only || p.only.includes(block.type))
 
   // Une séquence Ultra posée puis le mode coupé : elle reste enregistrée
   // mais n'apparaît plus dans la grille ci-dessous.
@@ -79,13 +92,16 @@ export default function MotionPanel({ block, ultra, onUpdate, onGestureStart, on
     }
     // On conserve la DURÉE choisie, pas le multiplicateur : une même vitesse
     // donne des durées différentes d'un mouvement à l'autre.
-    const kept = preset
+    // Un accent a son propre rythme : un zoom lent n'a pas à prendre la durée d'une pulsation.
+    const kept = preset && phase !== 'emphasis'
       ? Math.min(MAX_DURATION, Math.max(MIN_DURATION, presetDuration(preset, current?.speed ?? 1)))
       : presetDuration(p, 1)
     setMotion(phase, {
       preset: p.id,
       speed: Math.round((presetDuration(p, 1) / kept) * 1000) / 1000,
       delay: current?.delay ?? 0,
+      ...(current?.intensity !== undefined && { intensity: current.intensity }),
+      ...(current?.loop !== undefined && { loop: current.loop }),
     })
     // Laisse le temps à la mise à jour d'atteindre le canvas.
     setTimeout(() => onPreview(phase), 40)
@@ -115,7 +131,7 @@ export default function MotionPanel({ block, ultra, onUpdate, onGestureStart, on
     <>
       {/* Une seule phase à l'écran : la liste n'est plus doublée. */}
       <div className={styles.segmented} role="tablist" aria-label="Phase du mouvement">
-        {PHASES.map(ph => (
+        {PHASES.filter(ph => ph.value !== 'emphasis' || ultra).map(ph => (
           <button
             key={ph.value}
             type="button"
@@ -170,7 +186,7 @@ export default function MotionPanel({ block, ultra, onUpdate, onGestureStart, on
               aria-pressed={active}
               title={active ? `${p.label} — cliquer pour retirer` : p.label}
             >
-              <span className={`${styles.motionPreview} ${styles.motionPreviewWide}`}>
+              <span className={`${styles.motionPreview} ${styles.motionPreviewWide}`} data-kind={p.kind}>
                 <span className={styles.motionChip} />
               </span>
               <span className={styles.motionCardName}>{p.label}</span>
@@ -198,10 +214,25 @@ export default function MotionPanel({ block, ultra, onUpdate, onGestureStart, on
               'Durée',
               Math.round(duration * 20) / 20,
               v => patchCurrent({ speed: Math.round((base / v) * 1000) / 1000 }),
-              MIN_DURATION, MAX_DURATION, 0.05,
+              MIN_DURATION, Math.max(MAX_DURATION, base * 2), 0.05,
               v => `${v.toFixed(2).replace(/\.?0+$/, '')} s`,
             )}
-            {slider('Délai avant le début', current.delay ?? 0, v => patchCurrent({ delay: v }), 0, 10, 0.1, v => `${v.toFixed(1)} s`)}
+            {preset.side && (
+              <div className={styles.fieldStacked}>
+                <span className={styles.fieldLabel}>{phase === 'out' ? 'Part vers' : 'Vient de'}</span>
+                <Segmented
+                  aria-label={phase === 'out' ? 'Côté de sortie' : 'Côté d’arrivée'}
+                  options={SIDE_OPTIONS}
+                  value={current.side ?? preset.side}
+                  onChange={side => { patchCurrent({ side }); setTimeout(() => onPreview(phase), 40) }}
+                />
+              </div>
+            )}
+            {hasIntensity(preset) && slider('Intensité', current.intensity ?? 1, v => patchCurrent({ intensity: v }), 0.25, 2, 0.05, v => `${Math.round(v * 100)} %`)}
+            {phase === 'emphasis' && (
+              <SwitchRow label="En boucle" checked={current.loop !== false} onChange={loop => patchCurrent({ loop })} />
+            )}
+            {slider(phase === 'emphasis' ? "Délai après l'entrée" : 'Délai avant le début', current.delay ?? 0, v => patchCurrent({ delay: v }), 0, 10, 0.1, v => `${v.toFixed(1)} s`)}
             {preset.split && slider(
               'Décalage entre lettres',
               current.stagger ?? (preset.split === 'chars' ? 0.035 : 0.09),

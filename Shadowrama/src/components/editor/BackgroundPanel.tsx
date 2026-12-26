@@ -1,4 +1,4 @@
-import type { ParticleSettings, SlideBackground } from '../../types'
+import type { LivingBackground, ParticleSettings, SlideBackground } from '../../types'
 import { GRADIENT_PRESETS, DEFAULT_GRADIENT } from '../../ultra/slideBackground'
 import {
   DEFAULT_PARTICLES,
@@ -7,8 +7,11 @@ import {
   PARTICLE_PRESETS,
   mergeParticles,
 } from '../../ultra/particles'
+import { DEFAULT_LIVING, LIVING_BACKGROUNDS, MAX_LIVING_COLORS, livingColors } from '../../ultra/livingBackground'
 import { generateMediaKey, registerMedia, resolveMedia } from '../../utils/mediaStore'
 import ColorPicker from '../ui/ColorPicker'
+import LivingLayer from './LivingLayer'
+import ambiance from './ParticleAmbiance.module.css'
 import styles from './PanelControls.module.css'
 import { Section, Segmented, SwitchRow } from './PanelWidgets'
 import { AmbianceTile, Chips, ParticleImageField, ShapePicker } from './ParticleAmbiance'
@@ -18,6 +21,8 @@ interface Props {
   current: SlideBackground | undefined
   /** Dégradé, image et particules ne sont proposés qu'en mode Ultra Design. */
   ultra: boolean
+  /** Couleurs d'accent du thème, pour un nouveau fond vivant. */
+  accents?: { accent: string; accent2: string }
   onChange: (background: SlideBackground | undefined) => void
 }
 
@@ -57,7 +62,7 @@ function Slider({ label, value, min, max, step, display, onChange }: {
   )
 }
 
-export default function BackgroundPanel({ slideIndex, current, ultra, onChange }: Props) {
+export default function BackgroundPanel({ slideIndex, current, ultra, accents, onChange }: Props) {
   const hiddenUltra = !ultra && current && current.type !== 'color'
   const particlesOn = !!current?.particles?.enabled
   // Valeurs affichées : un projet antérieur à la 0.19 n'a aucun champ, les
@@ -73,7 +78,7 @@ export default function BackgroundPanel({ slideIndex, current, ultra, onChange }
 
   const setType = (type: SlideBackground['type']) => {
     if (type === 'color') {
-      onChange({ type: 'color', color: current?.color ?? '#faf6ec', particles: current?.particles })
+      onChange({ type: 'color', color: current?.color ?? '#faf6ec', particles: current?.particles, living: current?.living })
     } else if (type === 'gradient') {
       onChange({
         type: 'gradient',
@@ -81,6 +86,7 @@ export default function BackgroundPanel({ slideIndex, current, ultra, onChange }
         animated: current?.animated ?? false,
         overlay: current?.overlay,
         particles: current?.particles,
+        living: current?.living,
       })
     } else {
       onChange({
@@ -89,6 +95,7 @@ export default function BackgroundPanel({ slideIndex, current, ultra, onChange }
         imageFit: current?.imageFit ?? 'cover',
         overlay: current?.overlay,
         particles: current?.particles,
+        living: current?.living,
       })
     }
   }
@@ -105,6 +112,12 @@ export default function BackgroundPanel({ slideIndex, current, ultra, onChange }
   const setParticles = (changes: Partial<ParticleSettings>) => {
     const base = current ?? { type: 'color' as const, color: '#1a1a2e' }
     onChange({ ...base, particles: mergeParticles({ ...p, ...changes }) })
+  }
+
+  const living = current?.living
+  const setLiving = (changes: Partial<LivingBackground>) => {
+    const base = current ?? { type: 'color' as const, color: '#1a1a2e' }
+    onChange({ ...base, living: { ...DEFAULT_LIVING, colors: livingColors(accents), ...living, ...changes } })
   }
 
   const applyPreset = (settings: ParticleSettings) => {
@@ -241,6 +254,70 @@ export default function BackgroundPanel({ slideIndex, current, ultra, onChange }
             display={`${Math.round((current.overlay?.opacity ?? 0) * 100)}%`}
             onChange={v => setOverlay({ opacity: v })}
           />
+        </Section>
+      )}
+
+      {/* ── Fond vivant ─────────────────────────────────────────────────── */}
+
+      {(ultra || living) && (
+        <div className={styles.group}>
+          <p className={styles.groupLabel}>
+            Fond vivant
+            {living && <button className={styles.remove} onClick={() => onChange({ ...current!, living: undefined })}>retirer</button>}
+          </p>
+          {ultra ? (
+            <>
+              <div className={styles.glassTiles} style={{ gridTemplateColumns: 'repeat(2, 1fr)' }}>
+                {LIVING_BACKGROUNDS.map(({ id, label, hint }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className={`${ambiance.tile} ${living?.kind === id ? ambiance.tileActive : ''}`}
+                    aria-pressed={living?.kind === id}
+                    title={hint}
+                    onClick={() => (living?.kind === id ? onChange({ ...current!, living: undefined }) : setLiving({ kind: id }))}
+                  >
+                    <span className={ambiance.stage}>
+                      <LivingLayer still living={{ ...DEFAULT_LIVING, kind: id, colors: living?.colors ?? livingColors(accents), opacity: 1 }} />
+                    </span>
+                    <span className={ambiance.tileName}>{label}</span>
+                  </button>
+                ))}
+              </div>
+              {!living && <p className={styles.subtle}>Un décor qui bouge lentement derrière les blocs. Recliquez pour le retirer.</p>}
+            </>
+          ) : (
+            <p className={styles.hint}>
+              Le fond vivant est un réglage Ultra : il est conservé mais ne s'affiche pas tant que le mode Ultra Design est coupé.
+            </p>
+          )}
+        </div>
+      )}
+
+      {ultra && living && (
+        <Section title="Réglages du fond vivant" defaultOpen>
+          {living.colors.map((color, i) => (
+            <div className={styles.field} key={i}>
+              <span className={styles.fieldLabel}>Couleur {i + 1}</span>
+              <ColorPicker value={color} onChange={v => setLiving({ colors: living.colors.map((c, j) => (j === i ? v : c)) })} />
+              {living.colors.length > 1 && (
+                <button className={styles.remove} onClick={() => setLiving({ colors: living.colors.filter((_, j) => j !== i) })}>
+                  retirer
+                </button>
+              )}
+            </div>
+          ))}
+          {living.colors.length < MAX_LIVING_COLORS && (
+            <button className={`${styles.toggle} ${styles.spaced}`} onClick={() => setLiving({ colors: [...living.colors, DEFAULT_LIVING.colors[0]] })}>
+              ＋ Ajouter une couleur
+            </button>
+          )}
+          <Slider label="Intensité" min={0.05} max={1} step={0.05} value={living.opacity} display={`${Math.round(living.opacity * 100)}%`}
+            onChange={opacity => setLiving({ opacity })} />
+          <Slider label="Vitesse" min={0.1} max={4} step={0.1} value={living.speed} display={`${living.speed.toFixed(1)}×`}
+            onChange={speed => setLiving({ speed })} />
+          <Slider label="Grain" min={0} max={1} step={0.05} value={living.grain} display={`${Math.round(living.grain * 100)}%`}
+            onChange={grain => setLiving({ grain })} />
         </Section>
       )}
 

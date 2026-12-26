@@ -1,5 +1,5 @@
 import type { BlockData, BlockEffects, MotionPhase, MotionSettings } from '../../types'
-import { getPreset } from '../../ultra/presets'
+import { getPreset, hasIntensity, isMotionSide } from '../../ultra/presets'
 import {
   BLEND_MODES, EFFECT_KEYS, asColor, asNumber, asObject, fail,
   findBlock, ok, replaceSlide, slideIndex, slideRef,
@@ -49,16 +49,31 @@ const EFFECT_SCHEMA = {
   },
 }
 
-/** Réglages d'un mouvement d'entrée ou de sortie, validés. */
-export function asMotion(input: Input, phase: MotionPhase, ctx: ToolContext): MotionSettings {
+const PHASE_LABELS: Record<MotionPhase, string> = { in: 'entrée', out: 'sortie', emphasis: 'mise en valeur' }
+
+/** Réglages d'un mouvement, validés. `blockType` : bloc qui le reçoit. */
+export function asMotion(input: Input, phase: MotionPhase, ctx: ToolContext, blockType: string): MotionSettings {
   const id = typeof input.preset === 'string' ? input.preset : fail('`preset` doit être un id ou null.')
   const preset = getPreset(id) ?? fail(`Mouvement inconnu : « ${id} ». Voir get_reference.`)
-  if (preset.phase !== phase) fail(`« ${id} » est un mouvement de ${preset.phase === 'in' ? 'entrée' : 'sortie'}, pas de ${phase === 'in' ? 'entrée' : 'sortie'}.`)
+  if (preset.phase !== phase) fail(`« ${id} » est un mouvement de phase « ${preset.phase} » (${PHASE_LABELS[preset.phase]}), pas « ${phase} ».`)
   if (preset.tier === 'ultra' && !ctx.ultra) fail(`Le mouvement « ${id} » exige le mode Ultra Design.`)
+  if (preset.only && !preset.only.includes(blockType)) fail(`« ${id} » ne s'applique qu'aux blocs : ${preset.only.join(', ')}.`)
   const settings: MotionSettings = { preset: id }
   if (input.speed !== undefined) settings.speed = asNumber(input.speed, '`speed`', 0.25, 4)
   if (input.delay !== undefined) settings.delay = asNumber(input.delay, '`delay`', 0, 10)
   if (input.stagger !== undefined) settings.stagger = asNumber(input.stagger, '`stagger`', 0, 1)
+  if (input.side !== undefined) {
+    if (!preset.side) fail(`« ${id} » n'a pas de côté. Voir \`side\` dans get_reference.`)
+    settings.side = isMotionSide(input.side) ? input.side : fail('`side` doit valoir left, top, right ou bottom.')
+  }
+  if (input.intensity !== undefined) {
+    if (!hasIntensity(preset)) fail(`« ${id} » n'a pas d'intensité réglable.`)
+    settings.intensity = asNumber(input.intensity, '`intensity`', 0.25, 2)
+  }
+  if (input.loop !== undefined) {
+    if (phase !== 'emphasis' || typeof input.loop !== 'boolean') fail('`loop` (true ou false) ne concerne que la phase emphasis.')
+    settings.loop = input.loop === true
+  }
   return settings
 }
 
@@ -154,18 +169,21 @@ export const motionTools: ToolFamily = {
     {
       name: 'set_block_motion',
       description:
-        "Règle l'animation d'entrée (`in`) ou de sortie (`out`) d'un bloc. `preset` à null pour la retirer. "
+        "Règle l'animation d'entrée (`in`), de sortie (`out`) ou la mise en valeur (`emphasis`, jouée une fois le bloc en place, en boucle par défaut) d'un bloc. `preset` à null pour la retirer. "
         + 'Ids disponibles dans get_reference.',
       input_schema: {
         type: 'object',
         properties: {
           slide: slideRef,
           id: { type: 'integer' },
-          phase: { type: 'string', enum: ['in', 'out'] },
+          phase: { type: 'string', enum: ['in', 'emphasis', 'out'] },
           preset: { type: ['string', 'null'] },
           speed: { type: 'number', description: '0.25 à 4. 1 = normal.' },
           delay: { type: 'number', description: 'Secondes avant le départ, 0 à 10.' },
           stagger: { type: 'number', description: 'Pour les presets de texte : décalage entre lettres/mots, 0 à 1 s.' },
+          side: { type: 'string', enum: ['left', 'top', 'right', 'bottom'], description: "Côté d'où vient l'entrée, ou vers lequel part la sortie. Seulement pour les presets qui ont `side` dans get_reference." },
+          intensity: { type: 'number', description: 'Ampleur du mouvement, 0.25 à 2. 1 = normale.' },
+          loop: { type: 'boolean', description: 'Pour emphasis : false pour un seul passage.' },
         },
         required: ['slide', 'id', 'phase', 'preset'],
       },
@@ -194,12 +212,13 @@ export const motionTools: ToolFamily = {
       const i = slideIndex(slides, input.slide)
       const slide = slides[i]
       const block = findBlock(slide, input.id)
-      const phase = input.phase === 'in' || input.phase === 'out' ? input.phase : fail('`phase` doit valoir « in » ou « out ».')
+      const phase = input.phase === 'in' || input.phase === 'out' || input.phase === 'emphasis'
+        ? input.phase : fail('`phase` doit valoir « in », « emphasis » ou « out ».')
       const motion = { ...block.motion }
       if (input.preset === null) {
         delete motion[phase]
       } else {
-        motion[phase] = asMotion(input, phase, ctx)
+        motion[phase] = asMotion(input, phase, ctx, block.type)
       }
       const next = replaceSlide(slides, i, {
         ...slide,
