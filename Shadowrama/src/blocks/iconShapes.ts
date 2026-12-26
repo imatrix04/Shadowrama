@@ -4,7 +4,7 @@
  * Sélection tirée de Lucide 1.96 (https://lucide.dev), embarquée ici plutôt qu'installée :
  * le paquet complet pèse 26 Mo. Cercles et rectangles y sont convertis en tracés.
  *
- * Licences ISC (Lucide) et MIT (Feather) : texte complet dans iconShapes.LICENSE.txt.
+ * Licences ISC (Lucide) et MIT (Feather) : texte complet dans public/licences/lucide.txt (livré avec l’application).
  */
 export interface IconShape {
   id: string
