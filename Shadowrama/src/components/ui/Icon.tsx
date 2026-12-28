@@ -4,7 +4,7 @@ export type IconName =
   | 'new' | 'save' | 'open' | 'export' | 'play' | 'undo' | 'redo'
   | 'ultra' | 'motion' | 'effects' | 'transition' | 'background' | 'palette'
   | 'animNone' | 'animFade' | 'animSlideLeft' | 'animSlideRight' | 'animSlideUp' | 'animZoom'
-  | 'settings' | 'sun' | 'moon' | 'monitor' | 'lock' | 'hash' | 'align' | 'sparkles' | 'send' | 'stop' | 'close' | 'paperclip' | 'copy' | 'trash' | 'plus' | 'layerFront' | 'layerForward' | 'layerBackward' | 'layerBack'
+  | 'settings' | 'sun' | 'moon' | 'monitor' | 'lock' | 'hash' | 'align' | 'star' | 'sparkles' | 'send' | 'stop' | 'close' | 'paperclip' | 'copy' | 'trash' | 'plus' | 'layerFront' | 'layerForward' | 'layerBackward' | 'layerBack'
 
 interface Props {
   name: IconName
@@ -270,6 +270,7 @@ const PATHS: Record<IconName, React.ReactNode> = {
       <path d="M8 11V7a4 4 0 018 0v4" />
     </>
   ),
+  star: <path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z" />,
   sparkles: (
     <>
       <path d="M10 4l1.6 4.4L16 10l-4.4 1.6L10 16l-1.6-4.4L4 10l4.4-1.6z" />

@@ -1,10 +1,12 @@
-import { useRef, useState, useEffect } from 'react'
+import { useContext, useRef, useState, useEffect } from 'react'
 import type { BlockData, MotionPhase } from '../../types'
 import { BLOCKS_REGISTRY } from '../../blocks'
 import { EffectLayer } from '../../ultra/effects'
 import { viewBlock } from '../../ultra/effectStyle'
 import { runEmphasis } from '../../ultra/emphasis'
 import { buildTimeline, gsapReset } from '../../ultra/timeline'
+import { ChartStudioContext } from '../../charts/studioContext'
+import Icon from '../ui/Icon'
 import ContextMenu from './ContextMenu'
 import floatStyles from './BlockFloat.module.css'
 
@@ -62,6 +64,8 @@ export default function Block({
   const resizeStart = useRef({ x: 0, y: 0, w: 0, h: 0, bx: 0, by: 0 })
   const offset = useRef({ x: 0, y: 0 })
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null)
+
+  const openStudio = useContext(ChartStudioContext)
 
   const BlockComponent = BLOCKS_REGISTRY[block.type]
 
@@ -235,6 +239,7 @@ export default function Block({
     <div
       onMouseDown={handleMouseDown}
       onContextMenu={handleContextMenu}
+      onDoubleClick={block.type === 'chart' ? () => openStudio(block.id) : undefined}
       style={{
         position: 'absolute',
         left: block.x,
@@ -300,6 +305,26 @@ export default function Block({
           }}
         />
       ))}
+
+      {isSelected && block.type === 'chart' && (
+        <button
+          type="button"
+          className={floatStyles.studio}
+          // Taille constante à l'écran, quel que soit le zoom. Au-dessus du bloc pour ne
+          // rien cacher, ou dedans quand il touche le haut de la diapositive.
+          style={{
+            transform: `scale(${1 / zoom})`,
+            ...(block.y * zoom >= 44
+              ? { bottom: `calc(100% + ${8 / zoom}px)`, right: 0, transformOrigin: 'bottom right' }
+              : { top: 8, right: 8, transformOrigin: 'top right' }),
+          }}
+          onMouseDown={e => e.stopPropagation()}
+          onDoubleClick={e => e.stopPropagation()}
+          onClick={() => openStudio(block.id)}
+        >
+          <Icon name="chart" size={14} /> Modifier
+        </button>
+      )}
 
       {contextMenu && (
         <ContextMenu

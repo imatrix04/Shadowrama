@@ -1,4 +1,4 @@
-import { useRef, useEffect, useState } from 'react'
+import { useContext, useRef, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { BlockData, BlockProperty, AnimationType } from '../../types'
@@ -14,12 +14,12 @@ import IconPicker from './IconPicker'
 import PolygonShapeEditor from './PolygonShapeEditor'
 import Switch from '../ui/Switch'
 import CarouselItemsEditor from './CarouselItemsEditor'
-import ChartDataEditor from './ChartDataEditor'
 import TableDataEditor from './TableDataEditor'
-import type { CarouselItem, ChartDatum } from '../../types'
+import type { CarouselItem } from '../../types'
 import { normalizePolygon } from '../../utils/shapePolygon'
 import MediaFileField from './MediaFileField'
 import { normalizeWebUrl } from '../../utils/webUrl'
+import { ChartStudioContext } from '../../charts/studioContext'
 
 // Doivent rester alignés sur les valeurs par défaut de useBlockAnimation.
 const DEFAULT_DURATION = 0.6
@@ -132,7 +132,22 @@ const FLOAT_RANGES: Record<string, { min: number; max: number; step: number }> =
 /** Libellés courts : seuls ces choix passent en boutons segmentés. */
 const SEGMENT_MAX_LABEL = 10
 
-function renderField(prop: BlockProperty, block: BlockData, onUpdate: (id: number, changes: Partial<BlockData>) => void) {
+/** Les données d'un graphique se saisissent en grand, dans son atelier. */
+function OpenStudio({ blockId, count, onOpen }: { blockId: number; count: number; onOpen: () => void }) {
+  const openStudio = useContext(ChartStudioContext)
+  return (
+    <>
+      <button type="button" className={styles.studioBtn} onClick={() => { onOpen(); openStudio(blockId) }}>
+        <Icon name="chart" size={15} /> Ouvrir l'atelier
+      </button>
+      <p className={styles.hint}>
+        {count} donnée{count > 1 ? 's' : ''}, type, titre et chiffre à retenir. Double-cliquer sur le graphique l'ouvre aussi.
+      </p>
+    </>
+  )
+}
+
+function renderField(prop: BlockProperty, block: BlockData, onUpdate: (id: number, changes: Partial<BlockData>) => void, onClose: () => void) {
   if (prop.key === 'rotation') {
     return (
       <SliderField
@@ -269,12 +284,7 @@ function renderField(prop: BlockProperty, block: BlockData, onUpdate: (id: numbe
     case 'chartData': {
       const raw = getBlockField(block, prop.key)
       return (
-        <ChartDataEditor
-          data={Array.isArray(raw) ? (raw as ChartDatum[]) : []}
-          colorMode={getBlockField(block, 'colorMode') as 'palette' | 'single' | undefined}
-          accentColor={getBlockField(block, 'accentColor') as string | undefined}
-          onChange={data => onUpdate(block.id, setBlockField(block, prop.key, data))}
-        />
+        <OpenStudio blockId={block.id} count={Array.isArray(raw) ? raw.length : 0} onOpen={onClose} />
       )
     }
     case 'tableData': {
@@ -329,6 +339,7 @@ export default function ContextMenu({ block, x, y, onUpdate, onDelete, onReorder
 
   // Résolues depuis la config du type, pas depuis le bloc : voir BaseBlockData.
   const properties = getBlockProperties(block.type)
+    .filter(prop => !prop.studio)
     .filter(prop => !prop.showIf || prop.showIf.value.split('|').includes(String(getBlockField(block, prop.showIf.key) ?? '')))
   const config = getBlockConfig(block.type)
   const animation = block.animation
@@ -381,7 +392,7 @@ export default function ContextMenu({ block, x, y, onUpdate, onDelete, onReorder
   )
 
   const renderProps = (list: BlockProperty[]) =>
-    list.map(prop => field(prop.label, renderField(prop, block, onUpdate), prop.key, prop.type === 'boolean'))
+    list.map(prop => field(prop.label, renderField(prop, block, onUpdate, onClose), prop.key, prop.type === 'boolean'))
 
   return createPortal(
     <>

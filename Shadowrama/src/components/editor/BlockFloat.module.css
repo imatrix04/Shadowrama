@@ -41,3 +41,23 @@
   0%, 100% { transform: translateY(0); }
   50%      { transform: translateY(calc(-1 * var(--float-amplitude, 10px))); }
 }
+
+/* Accès direct à l'atelier d'un graphique sélectionné. */
+.studio {
+  position: absolute;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.7rem;
+  background: var(--accent);
+  border: 0;
+  border-radius: 8px;
+  color: var(--on-accent);
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.studio:hover { filter: brightness(1.08); }

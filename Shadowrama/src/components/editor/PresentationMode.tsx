@@ -12,6 +12,8 @@ import { runSlideTransition } from '../../ultra/slideTransitionRunner'
 import { matchBlocks } from '../../ultra/morph'
 import type { MorphPair } from '../../ultra/morph'
 import { resolveTheme } from '../../design/themes'
+import { SlideThemeContext, themeOfSlide } from '../../charts/slideTheme'
+import { slideSteps, stagesAt } from '../../charts/story'
 import { leaveEmphasis, resumeEmphasis, runEmphasis } from '../../ultra/emphasis'
 import { getSlideBackgroundStyle, getSlideLiving, getSlideParticles } from '../../ultra/slideBackground'
 import floatStyles from './BlockFloat.module.css'
@@ -66,8 +68,10 @@ const CONTROLS_HIDE_DELAY_MS = 1500
 const viewSlide = (slide: Slide, ultra: boolean): Slide => ({ ...slide, blocks: slide.blocks.map(b => viewBlock(b, ultra)) })
 
 // Petit composant wrapper qui applique le hook par bloc
-function AnimatedBlockWrapper({ block, isActive, exiting, animate = true, still = false, morphedFrom, entranceDelay = 0, ultra, autoRun }: {
+function AnimatedBlockWrapper({ block, isActive, exiting, animate = true, still = false, morphedFrom, entranceDelay = 0, ultra, autoRun, step }: {
   autoRun?: boolean
+  /** Étape du récit d'un graphique. */
+  step?: number
   block: BlockData
   isActive: boolean
   exiting: boolean
@@ -195,9 +199,10 @@ function AnimatedBlockWrapper({ block, isActive, exiting, animate = true, still 
                 autoRun={animate ? autoRun : undefined}
                 // La couche sortante (`animate` faux) reste inerte : une page web
                 // y serait rechargée le temps d'une transition.
-                //
+                mode={animate ? 'present' : undefined}
                 // Un graphique arrivé par morphing est déjà dessiné.
-                mode={animate && !(still && block.type === 'chart') ? 'present' : undefined}
+                settled={still}
+                step={step}
                 onStartEdit={() => {}}
                 onStopEdit={() => {}}
               />
@@ -222,6 +227,10 @@ export default function PresentationMode({ slides, numbering, onClose, ultra, au
   /** Blocs qui restent affichés pendant les sorties, car le morphing va les emporter. */
   const [staying, setStaying] = useState<ReadonlySet<number>>(NONE)
   const [arrival, setArrival] = useState<Arrival | null>(null)
+  /** Clics déjà passés sur la diapositive : ses graphiques se racontent avant qu'on la quitte. */
+  const [step, setStep] = useState(0)
+  /** Étape où la diapositive sortante s'est arrêtée. */
+  const [outgoingStep, setOutgoingStep] = useState(0)
   const backdropRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
   const outgoingRef = useRef<HTMLDivElement>(null)
@@ -285,7 +294,10 @@ export default function PresentationMode({ slides, numbering, onClose, ultra, au
         setArrival(usable?.kind ? { pairs, ids: new Set(pairs?.map(p => p.to)), delay: seconds * EARLY_ENTRANCE } : null)
         setStaying(kept)
         if (seconds > 0) setOutgoing(current)
+        setOutgoingStep(step)
         setCurrent(index)
+        // En reculant, on retrouve la diapositive telle qu'on l'avait quittée.
+        setStep(index < current && !auto ? slideSteps(slides[index].blocks) : 0)
       })
       if (seconds <= 0) return
       transitionTimer.current = setTimeout(() => {
@@ -311,7 +323,19 @@ export default function PresentationMode({ slides, numbering, onClose, ultra, au
       exitTimer.current = null
       startTransition()
     }, wait * 1000)
-  }, [current, slides, ultra])
+  }, [current, slides, ultra, step, auto])
+
+  // En diaporama automatique, les graphiques se déroulent d'eux-mêmes.
+  const steps = auto ? 0 : slideSteps(slides[current].blocks)
+  const forward = useCallback(() => {
+    // Une étape pendant une transition passerait inaperçue.
+    if (step >= steps) goTo(current + 1)
+    else if (!exitTimer.current && !transitionTimer.current) setStep(step + 1)
+  }, [step, steps, goTo, current])
+  const backward = useCallback(() => {
+    if (step <= 0) goTo(current - 1)
+    else if (!exitTimer.current && !transitionTimer.current) setStep(step - 1)
+  }, [step, goTo, current])
 
   // Joue la transition une fois les deux couches montées.
   useEffect(() => {
@@ -357,13 +381,13 @@ export default function PresentationMode({ slides, numbering, onClose, ultra, au
   // ── Clavier
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === ' ') goTo(current + 1)
-      if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') goTo(current - 1)
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === ' ') forward()
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') backward()
       if (e.key === 'Escape') onClose()
     }
     window.addEventListener('keydown', handleKey)
     return () => window.removeEventListener('keydown', handleKey)
-  }, [goTo, current, onClose])
+  }, [forward, backward, onClose])
 
   // ── Affichage/masquage des contrôles selon la position de la souris
   const handleMouseMove = (e: React.MouseEvent) => {
@@ -391,8 +415,8 @@ export default function PresentationMode({ slides, numbering, onClose, ultra, au
     const clickX = e.clientX - rect.left
     const midpoint = rect.width / 2
 
-    if (clickX < midpoint) goTo(current - 1)
-    else goTo(current + 1)
+    if (clickX < midpoint) backward()
+    else forward()
   }
 
   const slide = slides[current]
@@ -411,8 +435,11 @@ export default function PresentationMode({ slides, numbering, onClose, ultra, au
   const morphing = outgoing !== null && !!arrival?.pairs
 
   /** Blocs d'une couche, triés par profondeur. */
-  const renderBlocks = (source: typeof slide, active: boolean, isExiting: boolean, animate = true, entranceDelay = 0, still = NONE) =>
-  source.blocks
+  const renderBlocks = (source: typeof slide, active: boolean, isExiting: boolean, animate = true, entranceDelay = 0, still = NONE) => {
+  const stages = auto ? null : stagesAt(source.blocks, animate ? step : outgoingStep)
+  return (
+  <SlideThemeContext value={themeOfSlide(source, ultra)}>
+  {source.blocks
     .slice()
     .sort((a, b) => (a.zIndex ?? 0) - (b.zIndex ?? 0))
     .map(block => (
@@ -427,8 +454,12 @@ export default function PresentationMode({ slides, numbering, onClose, ultra, au
         entranceDelay={entranceDelay}
         ultra={ultra}
         autoRun={auto}
+        step={stages?.get(block.id)}
       />
-    ))
+    ))}
+  </SlideThemeContext>
+  )
+  }
 
   return (
     <div className={styles.overlay}>
@@ -518,8 +549,8 @@ export default function PresentationMode({ slides, numbering, onClose, ultra, au
       >
         <button
           className={styles.btn}
-          onClick={() => goTo(current - 1)}
-          disabled={current === 0}
+          onClick={backward}
+          disabled={current === 0 && step === 0}
           aria-label="Diapositive précédente"
         >
           <Icon name="chevronLeft" size={18} />
@@ -527,8 +558,8 @@ export default function PresentationMode({ slides, numbering, onClose, ultra, au
         <span className={styles.counter}>{current + 1} / {slides.length}</span>
         <button
           className={styles.btn}
-          onClick={() => goTo(current + 1)}
-          disabled={current === slides.length - 1}
+          onClick={forward}
+          disabled={current === slides.length - 1 && step >= steps}
           aria-label="Diapositive suivante"
         >
           <Icon name="chevronRight" size={18} />

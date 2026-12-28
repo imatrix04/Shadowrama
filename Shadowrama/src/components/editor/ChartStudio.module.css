@@ -1,0 +1,273 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--shadow-ink) 60%, transparent);
+}
+
+.dialog {
+  width: min(1180px, calc(100vw - 32px));
+  height: min(760px, calc(100vh - 32px));
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 372px;
+  overflow: hidden;
+  background: var(--editor-bg-raised);
+  border: 1px solid var(--editor-border);
+  border-radius: var(--r-lg);
+  box-shadow: var(--menu-shadow);
+  color: var(--editor-text);
+  font-size: 0.85rem;
+}
+
+.dialog:focus { outline: none; }
+
+.header {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.65rem 0.9rem;
+  border-bottom: 1px solid var(--editor-border);
+}
+
+.header h2 {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--editor-text);
+}
+
+.dialog button { font-family: inherit; cursor: pointer; }
+.dialog button:disabled { opacity: 0.4; cursor: not-allowed; }
+.dialog button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.ghost,
+.done {
+  padding: 0.45rem 0.95rem;
+  border-radius: 8px;
+  border: 1px solid var(--editor-border-light);
+  background: transparent;
+  color: var(--editor-text);
+  font-size: 0.82rem;
+}
+
+.ghost:hover { background: var(--overlay-2); }
+.done { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+.done:hover { filter: brightness(1.08); }
+
+/* ── Aperçu ─────────────────────────────────────────────────────────────── */
+
+.view {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+  min-height: 0;
+  padding: 0.9rem;
+}
+
+.kinds { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.4rem; }
+
+.kind {
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  padding: 0.5rem 0.2rem 0.4rem;
+  background: var(--overlay-1);
+  border: 1px solid var(--overlay-3);
+  border-radius: 10px;
+  color: var(--editor-text-muted);
+  transition: border-color var(--t-fast), background-color var(--t-fast);
+}
+
+.kind strong { margin-top: 3px; font-size: 0.78rem; font-weight: 600; color: var(--editor-text); }
+.kind span { font-size: 0.7rem; }
+.kind:hover { border-color: var(--accent); }
+.kind[aria-checked='true'] { border-color: var(--accent); background: var(--accent-bg-soft); }
+.kind[aria-checked='true'] svg { color: var(--accent); }
+
+.stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 12px;
+  border: 1px solid var(--overlay-3);
+}
+
+.surface { position: absolute; left: 50%; top: 50%; user-select: none; touch-action: none; }
+
+.steps { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; min-height: 32px; }
+.steps:empty { display: none; }
+.tip { margin: 0; font-size: 0.78rem; color: var(--editor-text-muted); }
+
+.steps button {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.7rem;
+  background: transparent;
+  border: 1px solid var(--overlay-3);
+  border-radius: 8px;
+  color: var(--editor-text-muted);
+  font-size: 0.78rem;
+}
+
+.steps button:hover { color: var(--editor-text); border-color: var(--accent); }
+.steps button[aria-pressed='true'] { color: var(--editor-text); border-color: var(--accent); background: var(--accent-bg-soft); }
+.steps .play { margin-left: auto; color: var(--editor-text); }
+
+/* ── Saisie ─────────────────────────────────────────────────────────────── */
+
+.side {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0.9rem;
+  border-left: 1px solid var(--editor-border);
+}
+
+.group + .group { margin-top: 1.1rem; padding-top: 1.1rem; border-top: 1px solid var(--overlay-3); }
+.group h3 { display: flex; align-items: center; gap: 0.5rem; margin: 0 0 0.6rem; font-size: 0.88rem; font-weight: 600; color: var(--editor-text); }
+
+.group h3 b {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--accent-bg-soft);
+  color: var(--accent);
+  font-size: 0.72rem;
+  line-height: 1;
+}
+
+.table { border: 1px solid var(--overlay-4); border-radius: 10px; overflow: hidden; }
+
+.head,
+.row {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) 104px 54px;
+  align-items: center;
+}
+
+.table[data-colors] .head,
+.table[data-colors] .row { grid-template-columns: 22px 40px minmax(0, 1fr) 96px 54px; }
+
+.head { height: 32px; background: var(--overlay-2); color: var(--editor-text-muted); font-size: 0.74rem; }
+.head > span { padding-left: 0.5rem; }
+.unit { display: flex; align-items: center; justify-content: flex-end; gap: 0.35rem; padding-right: 0.5rem; }
+
+.unit input {
+  width: 42px;
+  padding: 0.12rem 0.25rem;
+  background: var(--overlay-2);
+  border: 1px solid var(--overlay-3);
+  border-radius: 5px;
+  color: var(--editor-text);
+  font: inherit;
+  text-align: center;
+}
+
+.unit input:focus { outline: none; border-color: var(--accent); }
+
+.row { min-height: 36px; border-top: 1px solid var(--overlay-3); }
+.row[data-hot] { background: var(--accent-bg-soft); }
+.row[data-dragged] { opacity: 0.5; }
+
+.cell {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  height: 36px;
+  padding: 0 0.6rem;
+  background: var(--overlay-1);
+  border: 1px solid var(--overlay-3);
+  border-radius: 8px;
+  color: var(--editor-text);
+  font: inherit;
+}
+
+/* Dans le tableau, pas de cadre par case : c'est la grille qui les dessine. */
+.row .cell { padding: 0 0.5rem; background: transparent; border-color: transparent; border-radius: 0; }
+.cell::placeholder { color: var(--editor-text-dim); }
+.cell:focus { outline: none; border-color: var(--accent); background: var(--overlay-2); }
+.row .cell:focus { box-shadow: inset 0 0 0 1px var(--accent); }
+.cell[aria-invalid] { border-color: var(--danger); box-shadow: inset 0 0 0 1px var(--danger); }
+.number { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+
+.grip {
+  justify-self: center;
+  width: 8px;
+  height: 14px;
+  cursor: grab;
+  opacity: 0.35;
+  background: radial-gradient(circle, currentColor 1.1px, transparent 1.4px) 0 0 / 4px 5px;
+}
+
+.row:hover .grip { opacity: 0.8; }
+.plus { display: grid; place-items: center; color: var(--editor-text-dim); }
+.tools { display: flex; justify-content: flex-end; padding-right: 3px; }
+
+.star,
+.remove {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  color: var(--editor-text-dim);
+}
+
+.star:hover { color: var(--accent); }
+.star[aria-pressed='true'] { color: var(--accent); }
+.star[aria-pressed='true'] svg { fill: currentColor; }
+.remove:hover { color: var(--danger-soft); background: color-mix(in srgb, var(--danger) 14%, transparent); }
+
+.notice { display: flex; align-items: center; gap: 0.6rem; min-height: 32px; font-size: 0.76rem; color: var(--editor-text-muted); }
+
+.notice button,
+.link {
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--accent);
+  font-size: 0.76rem;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.notice kbd {
+  padding: 0.05rem 0.3rem;
+  border: 1px solid var(--overlay-4);
+  border-radius: 4px;
+  font-family: inherit;
+  font-size: 0.7rem;
+  color: var(--editor-text);
+}
+
+.options { display: flex; align-items: center; gap: 0.75rem; }
+.options > :first-child { flex: 1; margin: 0; }
+
+.hot { display: flex; align-items: center; gap: 0.35rem; margin: 0 0 0.6rem; }
+.hot svg { flex: none; color: var(--accent); fill: currentColor; }
+.hot span { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pair { display: grid; grid-template-columns: 108px minmax(0, 1fr); gap: 0.5rem; }
+.pair label { display: grid; gap: 0.25rem; font-size: 0.74rem; color: var(--editor-text-muted); }
+.pair .cell { font-size: 0.85rem; }
+.hint { margin: 0.45rem 0 0; font-size: 0.76rem; line-height: 1.4; color: var(--editor-text-muted); }
+
+/* Fenêtre étroite : l'aperçu passe au-dessus de la saisie, tout défile ensemble. */
+@media (max-width: 860px) {
+  .dialog { grid-template: auto auto auto / minmax(0, 1fr); overflow-y: auto; }
+  .stage { flex: none; height: 300px; }
+  .side { overflow: visible; border-left: 0; border-top: 1px solid var(--editor-border); }
+}

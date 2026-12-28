@@ -24,6 +24,11 @@ describe('thèmes', () => {
     for (const id of Object.values(theme.motions).flat()) expect(getPreset(id)?.phase, id).toBe('in')
   })
 
+  it('chaque thème a son propre style de graphique', () => {
+    const looks = THEMES.map(t => JSON.stringify([t.chart.fill, t.chart.cap, t.chart.number]))
+    expect(new Set(looks).size).toBe(THEMES.length)
+  })
+
   it('ajuste une couleur de marque illisible sur le fond', () => {
     const theme = resolveTheme({ id: 'minuit', accent: '#101030' })!
     expect(contrastRatio(theme.colors.accent, theme.colors.bg)).toBeGreaterThanOrEqual(3)

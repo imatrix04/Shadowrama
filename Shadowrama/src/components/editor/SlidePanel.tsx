@@ -4,6 +4,7 @@ import { BLOCKS_REGISTRY } from '../../blocks'
 import TransitionPanel from './TransitionPanel'
 import LivingLayer from './LivingLayer'
 import { resolveTheme } from '../../design/themes'
+import { SlideThemeContext, themeOfSlide } from '../../charts/slideTheme'
 import ThemePanel from './ThemePanel'
 import BackgroundPanel from './BackgroundPanel'
 import NumberingPanel from './NumberingPanel'
@@ -199,6 +200,7 @@ export default function SlidePanel({
                   >
                     <LivingLayer living={getSlideLiving(slide.background, ultra)} still />
                     <div className={styles.thumbPreviewScaler}>
+                      <SlideThemeContext value={themeOfSlide(slide, ultra)}>
                       {slide.blocks.map(block => {
                         const Renderer = BLOCKS_REGISTRY[block.type]
                         if (!Renderer) return null
@@ -217,6 +219,7 @@ export default function SlidePanel({
                           </div>
                         )
                       })}
+                      </SlideThemeContext>
                     </div>
 
                     <span className={styles.number}>{i + 1}</span>

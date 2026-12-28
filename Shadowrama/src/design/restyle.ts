@@ -69,7 +69,10 @@ function restyleBlock(block: BlockData, from: Theme | undefined, to: Theme): Blo
       return { ...block, ...base, color: translate(block.color, FILL_KEYS, from, to) ?? c.accent }
     case 'chart':
       return {
-        ...block, ...base, textColor: c.text, accentColor: c.accent, fontFamily: to.fonts.body,
+        ...block, ...base,
+        // Choisir un thème, c'est aussi choisir le style de ses graphiques. « Aucun » laisse un graphique classique tel quel.
+        ...((block.look ?? 'classic') === 'classic' && to.id !== 'aucun' && { look: 'theme' as const, showGrid: false }),
+        textColor: c.text, accentColor: c.accent, fontFamily: to.fonts.body,
         data: block.data.map(d => ({ ...d, ...(d.color && { color: translate(d.color, ['accent', 'accent2'], from, to) ?? d.color }) })),
         // Un fond plein choisi pour l'ancienne palette ne conviendrait plus aux textes.
         ...(block.backgroundColor && parseColor(block.backgroundColor)?.a !== 0 && { backgroundColor: c.surface }),

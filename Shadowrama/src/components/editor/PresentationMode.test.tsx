@@ -36,3 +36,34 @@ it('enchaîne un morphing, dans les deux sens, sans rien laisser derrière lui',
   expect(ids()).toEqual([1, 2])
   act(() => root.unmount())
 })
+
+it('raconte un graphique au clic avant de changer de diapositive, et le retrouve fini en reculant', () => {
+  const chart = {
+    id: 5, type: 'chart', x: 0, y: 0, width: 640, height: 360, chartKind: 'column', look: 'theme', animDelay: 0,
+    data: [{ id: 1, label: 'T3', value: 41 }, { id: 2, label: 'T4', value: 78, highlight: true }],
+  } as BlockData
+  const slides: Slide[] = [{ id: 1, theme: { id: 'braise' }, blocks: [chart] }, { id: 2, blocks: [text(9, 'Suite', 0)] }]
+  const host = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(host)
+  act(() => root.render(<PresentationMode slides={slides} numbering={DEFAULT_NUMBERING} ultra onClose={() => {}} />))
+  const press = (key: string) => act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key })) })
+  const wait = () => act(() => { vi.advanceTimersByTime(4000) })
+  const big = () => !!host.querySelector('text')?.closest('svg')?.textContent?.includes('+90')
+
+  // Le graphique prend la matière du thème de sa diapositive.
+  expect(host.querySelector('[data-fill]')?.getAttribute('data-fill')).toBe('ember')
+  wait()
+  expect(host.querySelector('[data-hot]')).toBeNull()
+  press('ArrowRight'); wait()
+  expect(host.querySelector('[data-hot]')).not.toBeNull()
+  expect(big()).toBe(false)
+  press('ArrowRight'); wait()
+  expect(big()).toBe(true)
+  press('ArrowRight'); wait()
+  expect(host.querySelector('[data-block-id="9"]')).not.toBeNull()
+  press('ArrowLeft'); wait()
+  expect(big()).toBe(true)
+  press('ArrowLeft'); wait()
+  expect(big()).toBe(false)
+  act(() => root.unmount())
+})

@@ -39,6 +39,9 @@
      l'identité de l'interface. */
   --slide-bg: #1f1b17;
   --slide-ink: #f4ede0;
+  /* Graphiques : gris des données en retrait, et intensité de la lueur (nulle sur fond clair). */
+  --chart-muted: #6b6862;
+  --chart-glow: 45%;
 
   /* Remplissage des états actifs (onglet, segment, bouton Ultra). Dégradé doux
      par défaut ; la palette Chaud / crème le remplace par des facettes nettes. */
@@ -178,6 +181,8 @@
   --shadow-ink: #140f28;
   --slide-bg: #faf6ec;
   --slide-ink: #1c1814;
+  --chart-muted: #b9b5ac;
+  --chart-glow: 0%;
 
   /* Encre sombre sur fond clair : il faut une pastille nettement plus dense
      qu'en sombre (≈ 3:1 de contraste) pour qu'elle reste visible. */

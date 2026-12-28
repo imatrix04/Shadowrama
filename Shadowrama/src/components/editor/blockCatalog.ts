@@ -30,7 +30,7 @@ const META: Record<string, BlockMeta> = {
   video: { category: 'media', tagline: 'Lecture intégrée', keywords: 'vidéo film clip mp4' },
   carousel: { category: 'media', tagline: 'Galerie qui défile', keywords: 'carrousel galerie diaporama images' },
   table: { category: 'data', tagline: 'Lignes et colonnes', keywords: 'tableau grille cellules excel csv' },
-  chart: { category: 'data', tagline: 'Barres, courbes, camemberts', keywords: 'graphique chart histogramme camembert courbe statistiques' },
+  chart: { category: 'data', tagline: 'Animé, au style du thème', keywords: 'graphique chart histogramme camembert courbe statistiques' },
   shape: { category: 'misc', tagline: 'Rectangle, cercle, flèche…', keywords: 'forme rectangle cercle triangle étoile flèche ligne' },
   icon: { category: 'misc', tagline: 'Pictogramme ou trait dessiné', keywords: 'icône pictogramme symbole emoji logo flèche soulignement trait dessin' },
   webview: { category: 'misc', tagline: 'Site web en direct', keywords: 'page web site internet navigateur url' },

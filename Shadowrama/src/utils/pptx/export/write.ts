@@ -4,6 +4,7 @@ import type {
   TableBlockData, TextBlockData, TitleBlockData,
 } from '../../../types'
 import { TABLE_STYLE, normalizeCells } from '../../table'
+import { chartSummary } from '../../chart'
 import { findFont } from '../../fonts'
 import { getSlideTransition } from '../../../ultra/slideTransitions'
 import { slideNumberText } from '../../numbering'
@@ -644,7 +645,7 @@ export async function buildPptx(
         opacity: block.opacity ?? 1,
         link: blockPlan.link,
         video,
-        descr: blockPlan.link,
+        descr: block.type === 'chart' ? chartSummary(block) : blockPlan.link,
       })
       if (video) editableCount++
       else imageCount++

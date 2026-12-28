@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { THEMES } from '../../design/themes'
 import type { Theme } from '../../design/themes'
 import type { SlideTheme } from '../../types'
+import ChartSwatch from '../../charts/ChartSwatch'
 import { fontStack } from '../../utils/fonts'
 import { Segmented } from './PanelWidgets'
 import controls from './PanelControls.module.css'
@@ -30,7 +31,7 @@ export default function ThemePanel({ slideIndex, current, ultra, onApply }: Prop
   return (
     <>
       <p className={controls.subtle}>
-        Couleurs, polices, fond et transitions. L'assistant IA suit le thème choisi. <strong>Ctrl+Z</strong> annule.
+        Couleurs, polices, fond, transitions et graphiques. L'assistant IA suit le thème choisi. <strong>Ctrl+Z</strong> annule.
       </p>
       <Segmented
         aria-label="Où appliquer le thème"
@@ -51,7 +52,8 @@ export default function ThemePanel({ slideIndex, current, ultra, onApply }: Prop
         <section key={group.label} aria-label={`Thèmes ${group.label.toLowerCase()}`}>
           <h4 className={styles.group}>{group.label}</h4>
           <div className={styles.grid}>
-            {group.themes.map(({ id, label, mood, colors, fonts, boldTitles, radius }) => {
+            {group.themes.map(theme => {
+              const { id, label, mood, colors, fonts, boldTitles, radius } = theme
               const active = current?.id === id
               return (
                 <button
@@ -71,9 +73,7 @@ export default function ThemePanel({ slideIndex, current, ultra, onApply }: Prop
                     </span>
                     <span className={styles.bar} style={{ background: colors.accent }} />
                     <span className={styles.surface} style={{ background: colors.surface, borderRadius: Math.min(8, radius / 2) }}>
-                      <span style={{ background: colors.accent }} />
-                      <span style={{ background: colors.accent2 }} />
-                      <span style={{ background: colors.muted }} />
+                      <ChartSwatch theme={theme} />
                     </span>
                   </span>
                   <span className={styles.name}>{label}</span>

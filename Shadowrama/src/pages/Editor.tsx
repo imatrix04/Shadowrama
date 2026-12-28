@@ -16,6 +16,9 @@ import { useEditorShortcuts } from '../hooks/useEditorShortcuts'
 import { creamInkFor, readableTextColor } from '../utils/textContrast'
 import { collectProjectColors } from '../utils/projectColors'
 import { ProjectColorsContext } from '../components/ui/ProjectColorsContext'
+import { SlideThemeContext, themeOfSlide } from '../charts/slideTheme'
+import { ChartStudioContext } from '../charts/studioContext'
+import ChartStudio from '../components/editor/ChartStudio'
 import Canvas from '../components/editor/Canvas'
 import LeftSidebars from '../components/editor/LeftSidebars'
 import TopBar from '../components/editor/TopBar'
@@ -119,6 +122,8 @@ function EditorView({ initialDraft, initialConversation }: {
   // Emplacement en bas du rail de droite où le canvas affiche ses contrôles de
   // zoom (portail) : ils ne recouvrent plus les diapositives.
   const [zoomSlot, setZoomSlot] = useState<HTMLElement | null>(null)
+  // Graphique ouvert dans son atelier.
+  const [studioId, setStudioId] = useState<number | null>(null)
   const [aiOpen, setAiOpen] = useState(false)
   const [slidePanelTab, setSlidePanelTab] = useState<string | null>(null)
 
@@ -256,6 +261,11 @@ function EditorView({ initialDraft, initialConversation }: {
     commit(prev => prev.map((s, i) =>
       i === currentSlide ? { ...s, blocks: [...s.blocks, newBlock] } : s
     ))
+    // Un graphique neuf n'a que des données d'exemple : on passe tout de suite à la saisie.
+    if (newBlock.type === 'chart') {
+      setSelectedBlockIds([newBlock.id])
+      setStudioId(newBlock.id)
+    }
   }
 
   // État intermédiaire d'un geste : l'entrée d'historique a déjà été ouverte
@@ -422,7 +432,7 @@ function EditorView({ initialDraft, initialConversation }: {
     deleteSelection: () => handleDeleteBlocks(selectedBlockIds),
     nudge: nudgeSelection,
     beginGesture: begin,
-  }, !presenting)
+  }, !presenting && studioId === null)
 
   // Les panneaux Ultra travaillent sur un bloc unique : avec plusieurs blocs
   // sélectionnés, on ne saurait pas quoi afficher comme valeurs courantes.
@@ -457,6 +467,7 @@ function EditorView({ initialDraft, initialConversation }: {
     setMotionPreview({ id: selectedBlockIds[0], phase, nonce: Date.now() })
   }, [selectedBlockIds])
 
+  const studioBlock = slides[currentSlide].blocks.find(b => b.id === studioId)
 
   return (
     <ProjectColorsContext.Provider value={projectColors}>
@@ -510,6 +521,8 @@ function EditorView({ initialDraft, initialConversation }: {
             alignmentEnabled={features.alignment}
             features={features}
           />
+          <SlideThemeContext value={themeOfSlide(slides[currentSlide], ultra)}>
+          <ChartStudioContext value={setStudioId}>
           <Canvas
               blocks={slides[currentSlide].blocks}
               background={slides[currentSlide].background}
@@ -528,6 +541,8 @@ function EditorView({ initialDraft, initialConversation }: {
               motionPreview={motionPreview}
               zoomSlot={zoomSlot}
           />
+          </ChartStudioContext>
+          </SlideThemeContext>
           <SlidePanel
             openPanel={slidePanelTab}
             onOpenPanelChange={setSlidePanelTab}
@@ -590,6 +605,17 @@ function EditorView({ initialDraft, initialConversation }: {
           </div>
         </div>
       </div>
+      {studioBlock?.type === 'chart' && (
+        <ChartStudio
+          key={studioBlock.id}
+          block={studioBlock}
+          theme={themeOfSlide(slides[currentSlide], ultra)}
+          onGestureStart={begin}
+          onUpdate={updateBlock}
+          onRevert={undo}
+          onClose={() => setStudioId(null)}
+        />
+      )}
     </ProjectColorsContext.Provider>
   )
 }

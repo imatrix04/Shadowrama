@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { BLOCKS_REGISTRY, getBlockConfig, getBlockProperties, isKnownBlockType } from './index'
 import { parseManifestSlides } from '../utils/fileManager'
-import { arcPath, easeProgress, formatValue, itemProgress, linePath, niceScale, normalizeChartData } from '../utils/chart'
+import {
+  arcPath, barPath, chartSummary, chartTone, easeProgress, formatValue, itemProgress, linePath, niceScale,
+  normalizeChartData, segmentPath, setHighlight,
+} from '../utils/chart'
 import { executeTool } from '../ai/tools'
 import type { ChartBlockData, Slide } from '../types'
 
@@ -50,6 +53,23 @@ describe('bloc graphique : ouverture d’un projet', () => {
     expect(chart({ data: [{ id: 1, label: 'T1', value: 12.5, color: '#fff' }] }).data)
       .toEqual([{ id: 1, label: 'T1', value: 12.5, color: '#fff' }])
   })
+
+  it('ouvre un ancien graphique sans rien lui ajouter', () => {
+    const old = chart({ chartKind: 'donut', data: [{ id: 1, label: 'T1', value: 3 }] })
+    for (const key of ['title', 'annotation', 'totalLabel']) expect(old).not.toHaveProperty(key)
+    expect(old.data[0]).not.toHaveProperty('highlight')
+  })
+
+  it('garde les textes et une seule mise en avant, écarte le reste', () => {
+    const block = chart({
+      title: 'Ventes', annotation: 12, totalLabel: null,
+      data: [{ id: 1, label: 'a', value: 1, highlight: 'oui' }, { id: 2, label: 'b', value: 2, highlight: true }, { id: 3, label: 'c', value: 3, highlight: true }],
+    })
+    expect(block.title).toBe('Ventes')
+    expect(block).not.toHaveProperty('annotation')
+    expect(block).not.toHaveProperty('totalLabel')
+    expect(block.data.map(d => !!d.highlight)).toEqual([false, true, false])
+  })
 })
 
 describe('utilitaires du graphique', () => {
@@ -85,6 +105,41 @@ describe('utilitaires du graphique', () => {
     expect(arcPath(50, 50, 40, 20, 0, Math.PI * 2)).toMatch(/^M .* Z$/)
   })
 
+  it('arrondit une colonne en haut seulement, sans dépasser sa hauteur', () => {
+    expect(barPath(0, 0, 20, 0, 6, 'top')).toBe('')
+    expect(barPath(0, 10, 20, 50, 6, 'top')).toBe('M 0 60 V 16 Q 0 10 6 10 H 14 Q 20 10 20 16 V 60 Z')
+    expect(barPath(0, 10, 20, 2, 6, 'top')).toContain('V 12 Q')
+  })
+
+  it('trace des parts valides quelle que soit leur taille', () => {
+    for (const inner of [0, 10, 60]) {
+      for (const sweep of [0.001, 0.02, 0.5, 3, Math.PI, 5, 6.2, 6.28]) {
+        const d = segmentPath(100, 100, 100, inner, 1, 1 + sweep, 6, 8)
+        expect(d, `${inner} / ${sweep}`).toMatch(/^M .* Z$/)
+        expect(d, `${inner} / ${sweep}`).not.toMatch(/NaN|Infinity|A -/)
+      }
+    }
+    expect(segmentPath(100, 100, 100, 60, 1, 1, 6, 8)).toBe('')
+  })
+
+  it('met en avant une donnée à la fois', () => {
+    const data = [{ id: 1, label: 'a', value: 1, highlight: true }, { id: 2, label: 'b', value: 2 }]
+    expect(setHighlight(data, 2).map(d => !!d.highlight)).toEqual([false, true])
+    expect(setHighlight(data, null).some(d => d.highlight)).toBe(false)
+  })
+
+  it('ne pose de lueur que sur fond sombre', () => {
+    expect(chartTone({ backgroundColor: '#ffffff', textColor: '#ffffff' }).glow).toBeNull()
+    expect(chartTone({ textColor: '#111111' }).glow).toBeNull()
+    expect(chartTone({ textColor: '#ffffff' }).glow).toBe('45%')
+    expect(chartTone({}).glow).toBe('var(--chart-glow)')
+  })
+
+  it('résume le graphique, titre et annotation compris', () => {
+    expect(chartSummary({ title: 'Ventes', annotation: '+90 % au T4', unit: '%', data: [{ id: 1, label: 'T4', value: 78 }] }))
+      .toBe('Graphique. Ventes. +90 % au T4. T4 : 78%')
+  })
+
   it('borne le nombre de données', () => {
     const many = Array.from({ length: 100 }, (_, i) => ({ label: String(i), value: i }))
     expect(normalizeChartData(many, () => 1)).toHaveLength(24)
@@ -104,6 +159,19 @@ describe('assistant : bloc graphique', () => {
     expect(block.chartKind).toBe('donut')
     expect(block.data.map(d => d.value)).toEqual([60, 40])
     expect(block.animated).toBe(true)
+  })
+
+  it('met une donnée en avant, avec titre et annotation', () => {
+    const add = (data: unknown) => executeTool(blank(), 'add_block', {
+      slide: 1, type: 'chart', props: { title: 'Ventes', annotation: '+90 % au T4', data },
+    }, { ultra: false, features: { chart: true } })
+    const out = add([{ label: 'T3', value: 41 }, { label: 'T4', value: 78, highlight: true }])
+    expect(out.isError, out.result).toBe(false)
+    const block = out.slides[0].blocks[0] as ChartBlockData
+    expect(block).toMatchObject({ title: 'Ventes', annotation: '+90 % au T4' })
+    expect(block.data.map(d => !!d.highlight)).toEqual([false, true])
+    expect(add([{ label: 'a', value: 1, highlight: true }, { label: 'b', value: 1, highlight: true }]).isError).toBe(true)
+    expect(add([{ label: 'a', value: 1, highlight: 'oui' }]).isError).toBe(true)
   })
 
   it('refuse le bloc tant que la fonctionnalité bêta est désactivée', () => {

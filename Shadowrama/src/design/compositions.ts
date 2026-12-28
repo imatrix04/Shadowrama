@@ -5,7 +5,7 @@ import { getBlockConfig } from '../blocks'
 import { findNumber } from '../utils/countUp'
 import { nextId } from '../utils/ids'
 import { getPreset } from '../ultra/presets'
-import { inkOn, mixHex, withAlpha } from './contrast'
+import { inkOn, withAlpha } from './contrast'
 import { rich, sceneBackground, sceneMotion, sceneTransition } from './scene'
 import type { AnimatedText, Role, Stage } from './scene'
 import { fitFontSize, maxLength, measureText } from './textMetrics'
@@ -39,6 +39,8 @@ export interface Content {
   data?: ChartDatum[]
   chartKind?: ChartBlockData['chartKind']
   unit?: string
+  /** Message court affiché dans le graphique. */
+  annotation?: string
   cells?: string[][]
   /** Clé média d'une image jointe. */
   image?: string
@@ -609,17 +611,15 @@ export const COMPOSITIONS = {
   },
 
   chart: {
-    use: 'Graphique vedette : `data` ([{ label, value }]), `chartKind`, `unit`, et la conclusion à retenir dans `text`. Chiffres réels uniquement. Bloc Graphique (bêta) requis.',
-    required: ['title', 'data'], optional: ['chartKind', 'unit', 'text'], variants: ['panneau', 'large'],
+    use: 'Graphique vedette : `data` ([{ label, value, highlight? }]), `chartKind`, `unit`, `annotation` (2 à 5 mots, reliés à la donnée `highlight`), et la conclusion à retenir dans `text`. Chiffres réels uniquement. Bloc Graphique (bêta) requis.',
+    required: ['title', 'data'], optional: ['chartKind', 'unit', 'annotation', 'text'], variants: ['panneau', 'large'],
     draw(s, c, variant) {
       s.header(c)
       const panel = variant === 'panneau' && !!c.text
-      const parts = c.chartKind === 'pie' || c.chartKind === 'donut'
       s.add('item', 2, {
         type: 'chart', x: LEFT, y: TOP, width: panel ? 550 : WIDTH, height: c.text && !panel ? 270 : HEIGHT,
-        // Les parts d'un camembert vont d'un accent à l'autre ; le reste tient en une couleur.
-        data: parts ? c.data!.map((d, i, all) => ({ ...d, color: d.color ?? mixHex(s.c.accent, s.c.accent2, i / Math.max(1, all.length - 1)) })) : c.data!,
-        chartKind: c.chartKind ?? 'column', unit: c.unit ?? '',
+        data: c.data!,
+        chartKind: c.chartKind ?? 'column', unit: c.unit ?? '', annotation: c.annotation ?? '', totalLabel: 'Total',
         colorMode: 'single', accentColor: s.c.accent, textColor: s.c.text, fontFamily: s.stage.theme.fonts.body,
       } as Part['block'])
       if (panel) {

@@ -20,6 +20,7 @@ La CI (`.github/workflows/ci.yml`) rejoue types, lint, tests et build.
 - `electron/` : process principal (`main.ts`), pont `preload.ts`, fichiers (`fileHandlers.ts`), appels IA (`ai.ts`), mises à jour
 - `src/blocks/` : types de blocs (`configs/` + `registry/`, déclarés dans `index.ts`)
 - `src/ai/` : assistant IA côté interface (prompt, outils, session)
+- `src/charts/` : graphiques (récit en étapes, mise en scène pure, matières)
 - `src/ultra/` : effets, particules et transitions du mode Ultra Design
 - `src/utils/` : logique pure, dont `pptx/` (import et export PowerPoint)
 - `src/pages/`, `src/components/`, `src/hooks/` : interface (styles en modules CSS, thèmes dans `src/styles/theme.css`)
@@ -31,6 +32,11 @@ La CI (`.github/workflows/ci.yml`) rejoue types, lint, tests et build.
 - Ajouter un bloc = une config dans `blocks/configs/`, un composant dans `blocks/registry/`, puis les deux entrées dans `blocks/index.ts`. Prévoir aussi les types (`src/types.ts`), l'assistant IA (`ai/tools.ts`) et l'export/import PowerPoint.
 - Les champs éditables viennent de la config, pas du projet enregistré : ne pas les dupliquer ailleurs.
 - Les champs communs (opacité, rotation) sont dans `COMMON_PROPERTIES`.
+
+**Graphiques et thèmes**
+- Chaque thème (`design/themes.ts`) a sa recette de graphique, `chart`, obligatoire et différente des autres (vérifié par `themes.test.ts`). Un nouveau thème la compose avec les matières et les formes de `charts/look.ts`.
+- Les couleurs et polices d'un graphique viennent du thème de la diapositive (`SlideThemeContext`), à poser partout où une diapositive est dessinée.
+- Données, type, titre et chiffre à retenir se saisissent dans l'atelier (`components/editor/ChartStudio.tsx`) : un champ qui en relève porte `studio: true` dans la config et n'apparaît plus au clic droit.
 
 **Compatibilité des projets `.shma`** (zip : `manifest.json` + `media/`)
 - Les anciens fichiers doivent toujours s'ouvrir : nouveaux champs optionnels, et normalisés au chargement (`utils/fileManager.ts`).

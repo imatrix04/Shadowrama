@@ -1,4 +1,6 @@
 import type { LivingKind, ParticleSettings, SlideTheme } from '../types'
+import { NAMED_LOOKS } from '../charts/look'
+import type { ChartLook } from '../charts/look'
 import { normalizeHex } from '../utils/color'
 import { contrastRatio, ensureContrast } from './contrast'
 
@@ -38,6 +40,8 @@ export interface Theme {
   particles: { preset: string; tweak?: Partial<ParticleSettings> }
   /** Fond vivant, aux couleurs d'accent ; grain de 0 à 1. */
   living?: { kind: LivingKind; grain?: number }
+  /** Recette de ses graphiques : chaque thème a la sienne, aucun autre ne la partage. */
+  chart: ChartLook
   /** Transition courante, puis celle des moments forts. */
   transitions: { main: string; strong: string }
   /** Mouvements d'entrée du mode Ultra ; on alterne dans chaque liste d'une diapositive à l'autre. */
@@ -51,6 +55,7 @@ export const THEMES: Theme[] = [
     fonts: { title: 'Space Grotesk', body: 'Inter' }, boldTitles: true, radius: 18,
     particles: { preset: 'constellation' }, transitions: { main: 'blur-cross', strong: 'cube' },
     living: { kind: 'aurora' },
+    chart: NAMED_LOOKS.keynote,
     motions: { title: ['words-mask', 'blur-in'], item: ['fade-up', 'stand-up'], hero: ['blur-rush', 'pop-punch'] },
   },
   {
@@ -59,6 +64,7 @@ export const THEMES: Theme[] = [
     fonts: { title: 'Bricolage Grotesque', body: 'Inter' }, boldTitles: true, radius: 24,
     particles: { preset: 'nebuleuse' }, transitions: { main: 'blur-cross', strong: 'iris' },
     living: { kind: 'aurora' },
+    chart: NAMED_LOOKS.glass,
     motions: { title: ['blur-in', 'flip-chars'], item: ['fade-scale', 'fade-up'], hero: ['blur-rush'] },
   },
   {
@@ -68,6 +74,7 @@ export const THEMES: Theme[] = [
     doodle: 'trait-double',
     particles: { preset: 'braises' }, transitions: { main: 'swipe-tilt', strong: 'panel' },
     living: { kind: 'rays' },
+    chart: { fill: 'ember', cap: 'cut', width: 0.82, glow: 0.7, number: 'gradient', rest: 'muted' },
     motions: { title: ['slide-overshoot', 'pop-punch'], item: ['wipe', 'drop-bounce'], hero: ['pop-punch'] },
   },
   {
@@ -77,6 +84,7 @@ export const THEMES: Theme[] = [
     doodle: 'trait-vague',
     particles: { preset: 'bulles' }, transitions: { main: 'blur-cross', strong: 'iris' },
     living: { kind: 'waves' },
+    chart: { fill: 'liquid', cap: 'wave', width: 0.76, glow: 0.35, number: 'gradient', rest: 'accent2' },
     motions: { title: ['wipe', 'words-up'], item: ['fade-up', 'fade-scale'], hero: ['fade-scale', 'blur-in'] },
   },
   {
@@ -85,6 +93,7 @@ export const THEMES: Theme[] = [
     fonts: { title: 'Playfair Display', body: 'Lato' }, boldTitles: true, radius: 2,
     particles: { preset: 'poussiere' }, transitions: { main: 'fade', strong: 'curtain' },
     living: { kind: 'rays', grain: 0.25 },
+    chart: { fill: 'metal', cap: 'square', width: 0.4, glow: 0.3, number: 'metal', rest: 'muted', base: true },
     motions: { title: ['words-mask', 'blur-in'], item: ['fade-up'], hero: ['open-center', 'fade-scale'] },
   },
   {
@@ -93,6 +102,7 @@ export const THEMES: Theme[] = [
     fonts: { title: 'Bebas Neue', body: 'Space Grotesk' }, boldTitles: false, radius: 10,
     particles: { preset: 'etoiles' }, transitions: { main: 'swipe-tilt', strong: 'mosaic' },
     living: { kind: 'grid' },
+    chart: NAMED_LOOKS.neon,
     motions: { title: ['glitch-in', 'wave-chars'], item: ['flip-3d-in', 'pop'], hero: ['glitch-in', 'pop-punch'] },
   },
   {
@@ -101,6 +111,7 @@ export const THEMES: Theme[] = [
     fonts: { title: 'Montserrat', body: 'Lato' }, boldTitles: true, radius: 22,
     particles: { preset: 'poussiere', tweak: { motion: 'rise' } }, transitions: { main: 'blur-cross', strong: 'zoom-through' },
     living: { kind: 'rays' },
+    chart: { fill: 'gradient', cap: 'leaf', width: 0.7, glow: 0.25, number: 'accent', rest: 'accent2' },
     motions: { title: ['fade-up', 'words-up'], item: ['fade-up', 'pop'], hero: ['fade-scale'] },
   },
   {
@@ -110,6 +121,7 @@ export const THEMES: Theme[] = [
     doodle: 'trait-double',
     particles: { preset: 'poussiere', tweak: { count: 50 } }, transitions: { main: 'slide', strong: 'flip-3d' },
     living: { kind: 'aurora', grain: 0.3 },
+    chart: { fill: 'chalk', cap: 'square', width: 0.68, glow: 0, number: 'accent', rest: 'text', base: true },
     motions: { title: ['type-chars', 'words-up'], item: ['slide-overshoot', 'fade-up'], hero: ['pop'] },
   },
   {
@@ -118,6 +130,7 @@ export const THEMES: Theme[] = [
     fonts: { title: 'IBM Plex Mono', body: 'Inter' }, boldTitles: true, radius: 0,
     particles: { preset: 'constellation', tweak: { count: 45 } }, transitions: { main: 'slide-up', strong: 'cube' },
     living: { kind: 'grid' },
+    chart: { fill: 'outline', cap: 'square', width: 0.88, glow: 0, number: 'outline', rest: 'muted', base: true },
     motions: { title: ['words-mask', 'type-chars'], item: ['wipe', 'fade-up'], hero: ['blur-in'] },
   },
   {
@@ -126,6 +139,7 @@ export const THEMES: Theme[] = [
     fonts: { title: 'Montserrat', body: 'Inter' }, boldTitles: true, radius: 16,
     particles: { preset: 'constellation', tweak: { count: 50, opacity: 0.45 } }, transitions: { main: 'slide', strong: 'panel' },
     living: { kind: 'waves' },
+    chart: { fill: 'flat', cap: 'round', width: 0.66, glow: 0, number: 'accent', rest: 'muted' },
     motions: { title: ['words-mask', 'fade-up'], item: ['fade-up', 'pop'], hero: ['fade-scale', 'pop'] },
   },
   {
@@ -135,6 +149,7 @@ export const THEMES: Theme[] = [
     doodle: 'trait-double',
     particles: { preset: 'poussiere', tweak: { count: 40, opacity: 0.35 } }, transitions: { main: 'fade', strong: 'flip-3d' },
     living: { kind: 'aurora', grain: 0.35 },
+    chart: { fill: 'engraving', cap: 'square', width: 0.6, glow: 0, number: 'italic', rest: 'text', base: true },
     motions: { title: ['blur-in', 'words-up'], item: ['fade-up'], hero: ['unfold', 'blur-in'] },
   },
   {
@@ -144,6 +159,7 @@ export const THEMES: Theme[] = [
     doodle: 'trait-vague',
     particles: { preset: 'bulles', tweak: { count: 35, opacity: 0.4 } }, transitions: { main: 'zoom', strong: 'iris' },
     living: { kind: 'aurora' },
+    chart: { fill: 'gradient', cap: 'pill', width: 0.52, glow: 0, number: 'accent', rest: 'accent2' },
     motions: { title: ['pop', 'words-up'], item: ['pop', 'fade-up'], hero: ['pop'] },
   },
   {
@@ -153,6 +169,7 @@ export const THEMES: Theme[] = [
     doodle: 'trait-vague',
     particles: { preset: 'confettis', tweak: { count: 60 } }, transitions: { main: 'slide', strong: 'panel' },
     living: { kind: 'waves' },
+    chart: { fill: 'stripes', cap: 'round', width: 0.8, glow: 0, number: 'accent', rest: 'accent2' },
     motions: { title: ['slide-overshoot', 'wave-chars'], item: ['pop', 'swing-down'], hero: ['pop-punch'] },
   },
   {
@@ -161,6 +178,7 @@ export const THEMES: Theme[] = [
     fonts: { title: 'Playfair Display', body: 'Inter' }, boldTitles: true, radius: 0,
     particles: { preset: 'poussiere', tweak: { count: 30, opacity: 0.3 } }, transitions: { main: 'slide-up', strong: 'curtain' },
     living: { kind: 'aurora', grain: 0.2 },
+    chart: NAMED_LOOKS.editorial,
     motions: { title: ['words-mask', 'rise-mask'], item: ['wipe', 'fade-up'], hero: ['open-center', 'blur-in'] },
   },
 ]
@@ -182,6 +200,7 @@ export function neutralTheme(slideBg: string): Theme {
     },
     fonts: { title: 'Inter', body: 'Inter' }, boldTitles: true, radius: 4,
     particles: { preset: 'constellation' }, transitions: { main: 'fade', strong: 'fade' },
+    chart: NAMED_LOOKS.keynote,
     motions: { title: ['fade'], item: ['fade'], hero: ['fade'] },
   }
 }

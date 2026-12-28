@@ -11,6 +11,8 @@ export interface BlockProperty {
   accept?: string
   /** Affiche le champ si la valeur du champ `key` vaut `value` ; `a|b` accepte plusieurs valeurs. */
   showIf?: { key: string; value: string }
+  /** Se règle dans l'atelier du bloc (voir ChartStudio) : absent du menu contextuel. */
+  studio?: boolean
 }
 
 export type AnimationType = 'fadeIn' | 'slideInLeft' | 'slideInRight' | 'slideInUp' | 'zoomIn' | 'none'
@@ -389,9 +391,17 @@ export interface ChartDatum {
   value: number
   /** Remplace la couleur calculée (palette ou couleur unique) pour cette donnée. */
   color?: string
+  /** Donnée mise en avant : elle garde sa couleur, les autres passent en gris. Une seule par graphique. */
+  highlight?: boolean
 }
 
 export type ChartEase = 'smooth' | 'bounce' | 'linear'
+
+/** « theme » suit le thème de la diapositive ; « classic » est le rendu des projets antérieurs aux styles. */
+export type ChartLookId = 'theme' | 'keynote' | 'neon' | 'glass' | 'editorial' | 'classic'
+
+/** Comment s'enchaînent en présentation les données, la mise en avant et le chiffre géant. */
+export type ChartStory = 'click' | 'auto' | 'none'
 
 /**
  * Graphique dessiné en SVG, sans dépendance. L'animation ne tourne qu'en
@@ -402,6 +412,16 @@ export interface ChartBlockData extends BaseBlockData {
   type: 'chart'
   chartKind: ChartKind
   data: ChartDatum[]
+  /** Style (voir `charts/look`). Absent = classique. */
+  look?: ChartLookId
+  /** Déroulé en présentation ; « click » par défaut. Sans effet en style classique. */
+  story?: ChartStory
+  /** Titre affiché en haut du bloc. */
+  title?: string
+  /** Message à retenir (« +90 % au T4 ») : relié à la donnée mise en avant, sinon placé sous le titre. */
+  annotation?: string
+  /** Libellé sous le total, au centre de l'anneau. */
+  totalLabel?: string
   /** Palette (une couleur par donnée) ou couleur unique (`accentColor`). */
   colorMode?: 'palette' | 'single'
   accentColor?: string
@@ -500,6 +520,10 @@ export interface BlockComponentProps<T extends BlockData = BlockData> {
   mode?: 'edit' | 'present'
   /** Diaporama automatique : vidéos et carrousels défilent d'eux-mêmes. */
   autoRun?: boolean
+  /** Graphique : étape de son récit à montrer (voir `charts/story`). */
+  step?: number
+  /** Graphique arrivé par morphing : ses données sont déjà en place. */
+  settled?: boolean
 }
 
 /** Transition appliquée EN ENTRANT sur cette diapositive. */

@@ -1,4 +1,5 @@
 import type { ChartBlockData, ChartDatum, ChartEase } from '../types'
+import { luminance } from './textContrast'
 
 /** Palette par défaut : lisible sur fond clair comme sur fond sombre. */
 export const CHART_PALETTE = [
@@ -23,6 +24,49 @@ export function datumColor(block: Pick<ChartBlockData, 'colorMode' | 'accentColo
   if (datum.color) return datum.color
   if (block.colorMode === 'single') return block.accentColor ?? CHART_PALETTE[0]
   return CHART_PALETTE[index % CHART_PALETTE.length]
+}
+
+/** Position de la donnée mise en avant, ou -1. */
+export function highlightIndex(data: ChartDatum[]): number {
+  return data.findIndex(d => d.highlight === true)
+}
+
+/** Met en avant la donnée `id`, seule ; `null` retire la mise en avant. */
+export function setHighlight(data: ChartDatum[], id: number | null): ChartDatum[] {
+  return data.map(d => {
+    const rest = { ...d }
+    delete rest.highlight
+    return d.id === id ? { ...rest, highlight: true } : rest
+  })
+}
+
+export interface ChartTone {
+  /** Gris des données en retrait. */
+  muted: string
+  /** Part de couleur dans la lueur (pourcentage CSS), ou null sur fond clair. */
+  glow: string | null
+}
+
+const LIGHT_TONE: ChartTone = { muted: '#b9b5ac', glow: null }
+const DARK_TONE: ChartTone = { muted: '#6b6862', glow: '45%' }
+
+/**
+ * Gris et lueur adaptés au fond. Le bloc ne connaît pas celui de la diapositive :
+ * on le déduit de son propre fond, sinon de l'encre (claire = fond sombre), sinon
+ * du thème de l'application, par des variables CSS.
+ */
+export function chartTone(block: Pick<ChartBlockData, 'backgroundColor' | 'textColor'>): ChartTone {
+  const background = luminance(block.backgroundColor)
+  if (background !== null) return background > 0.179 ? LIGHT_TONE : DARK_TONE
+  const ink = luminance(block.textColor)
+  if (ink !== null) return ink > 0.179 ? DARK_TONE : LIGHT_TONE
+  return { muted: 'var(--chart-muted)', glow: 'var(--chart-glow)' }
+}
+
+/** Le graphique en une phrase : lecteur d'écran et texte alternatif PowerPoint. */
+export function chartSummary(block: Pick<ChartBlockData, 'data' | 'unit' | 'title' | 'annotation'>): string {
+  const values = block.data.map(d => `${d.label} : ${formatValue(safeValue(d.value), block.unit)}`).join(', ')
+  return ['Graphique', block.title?.trim(), block.annotation?.trim(), values].filter(Boolean).join('. ')
 }
 
 /**
@@ -106,10 +150,70 @@ export function arcPath(cx: number, cy: number, outer: number, inner: number, a0
   return `M ${x0} ${y0} A ${outer} ${outer} 0 ${large} 1 ${x1} ${y1} L ${x2} ${y2} A ${inner} ${inner} 0 ${large} 0 ${x3} ${y3} Z`
 }
 
+/** Rectangle arrondi du seul côté de la valeur : en haut (colonne) ou à droite (barre). */
+export function barPath(x: number, y: number, w: number, h: number, radius: number, end: 'top' | 'right'): string {
+  if (!(w > 0) || !(h > 0)) return ''
+  const r = end === 'top' ? Math.min(radius, w / 2, h) : Math.min(radius, h / 2, w)
+  return end === 'top'
+    ? `M ${x} ${y + h} V ${y + r} Q ${x} ${y} ${x + r} ${y} H ${x + w - r} Q ${x + w} ${y} ${x + w} ${y + r} V ${y + h} Z`
+    : `M ${x} ${y} H ${x + w - r} Q ${x + w} ${y} ${x + w} ${y + r} V ${y + h - r} Q ${x + w} ${y + h} ${x + w - r} ${y + h} H ${x} Z`
+}
+
+/**
+ * Part de camembert ou d'anneau séparée de ses voisines par `gap` pixels, bords
+ * parallèles ; les coins d'un segment d'anneau sont arrondis. Une part trop fine
+ * réduit d'elle-même son écart et son arrondi, sans jamais disparaître.
+ */
+export function segmentPath(
+  cx: number, cy: number, outer: number, inner: number, a0: number, a1: number, gap: number, radius: number,
+): string {
+  const sweep = a1 - a0
+  // Seule sur le tour : rien à séparer.
+  if (sweep <= 0.0001 || sweep >= Math.PI * 2 - 0.0001) return arcPath(cx, cy, outer, inner, a0, a1)
+  const half = sweep / 2
+  const s = half >= Math.PI / 2 ? 1 : Math.sin(half)
+  const pt = (r: number, a: number): [number, number] => [cx + r * Math.sin(a), cy - r * Math.cos(a)]
+
+  if (inner <= 0) {
+    const g = Math.min(gap, outer * s * 0.6) / 2
+    const d = Math.asin(g / outer)
+    // Pointe avancée sur la bissectrice, à la rencontre des deux bords décalés.
+    const tip = pt(Math.min(g / Math.sin(half), half > Math.PI / 2 ? gap : outer), a0 + half)
+    const from = pt(outer, a0 + d)
+    const to = pt(outer, a1 - d)
+    return `M ${tip.join(' ')} L ${from.join(' ')} A ${outer} ${outer} 0 ${sweep - 2 * d > Math.PI ? 1 : 0} 1 ${to.join(' ')} Z`
+  }
+
+  const g = Math.min(gap, s * inner) / 2
+  // Les centres des coins intérieurs ne doivent pas se croiser : borne de l'arrondi.
+  const r = Math.min(radius, (outer - inner) / 2, s < 1 ? (s * inner - g) / (1 - s) : Infinity)
+  const [ro, ri] = [outer - r, inner + r]
+  const dOut = Math.asin(Math.min(1, (g + r) / ro))
+  const dIn = Math.asin(Math.min(1, (g + r) / ri))
+  /** Point du bord droit au contact du coin centré à (rayon, angle) ; `side` : -1 début, 1 fin. */
+  const edge = (rad: number, a: number, side: 1 | -1) => {
+    const [x, y] = pt(rad, a)
+    const at = side === 1 ? a1 : a0
+    return `${x + side * r * Math.cos(at)} ${y + side * r * Math.sin(at)}`
+  }
+  const corner = `A ${r} ${r} 0 0 1`
+  return [
+    `M ${pt(outer, a0 + dOut).join(' ')}`,
+    `A ${outer} ${outer} 0 ${sweep - 2 * dOut > Math.PI ? 1 : 0} 1 ${pt(outer, a1 - dOut).join(' ')}`,
+    `${corner} ${edge(ro, a1 - dOut, 1)}`,
+    `L ${edge(ri, a1 - dIn, 1)}`,
+    `${corner} ${pt(inner, a1 - dIn).join(' ')}`,
+    `A ${inner} ${inner} 0 ${sweep - 2 * dIn > Math.PI ? 1 : 0} 0 ${pt(inner, a0 + dIn).join(' ')}`,
+    `${corner} ${edge(ri, a0 + dIn, -1)}`,
+    `L ${edge(ro, a0 + dOut, -1)}`,
+    `${corner} ${pt(outer, a0 + dOut).join(' ')} Z`,
+  ].join(' ')
+}
+
 /** Nettoie une liste de données lue dans un projet ou fournie par l'assistant. */
 export function normalizeChartData(raw: unknown, makeId: () => number): ChartDatum[] {
   if (!Array.isArray(raw)) return []
-  return raw
+  const data: ChartDatum[] = raw
     .filter((d): d is Record<string, unknown> => !!d && typeof d === 'object')
     .slice(0, MAX_CHART_DATA)
     .map(d => ({
@@ -117,5 +221,10 @@ export function normalizeChartData(raw: unknown, makeId: () => number): ChartDat
       label: typeof d.label === 'string' ? d.label.slice(0, 60) : '',
       value: safeValue(d.value),
       ...(typeof d.color === 'string' && d.color ? { color: d.color } : {}),
+      ...(d.highlight === true ? { highlight: true } : {}),
     }))
+  // Une seule donnée mise en avant : la première.
+  const first = highlightIndex(data)
+  data.forEach((d, i) => { if (i !== first) delete d.highlight })
+  return data
 }

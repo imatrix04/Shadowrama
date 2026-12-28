@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { BlockData, Slide, SlideNumbering } from '../../types'
 import { BLOCKS_REGISTRY } from '../../blocks'
+import { SlideThemeContext, themeOfSlide } from '../../charts/slideTheme'
+import { LAST_STAGE } from '../../charts/story'
 import { EffectLayer } from '../../ultra/effects'
 import { getSlideBackgroundStyle, getSlideLiving, getSlideParticles } from '../../ultra/slideBackground'
 import { getMediaBlob } from '../../utils/mediaStore'
@@ -286,7 +288,9 @@ export default function PptxExport({ slides, numbering, ultra, title, onDone, on
           className={styles.box}
           style={{ left: view.left, top: view.top, width: view.width, height: view.height, backgroundColor: view.backdrop }}
         >
-          <Content view={view} ultra={ultra} />
+          <SlideThemeContext value={themeOfSlide(slides[view.job.slideIndex], ultra)}>
+            <Content view={view} ultra={ultra} />
+          </SlideThemeContext>
         </div>
       )}
       <div className={styles.status}>
@@ -346,6 +350,8 @@ function Content({ view, ultra }: { view: View; ultra: boolean }) {
             // son image de départ. Seule une page web a besoin d'être vivante.
             ultra={false}
             mode={block.type === 'webview' && !view.inert ? 'edit' : undefined}
+            // Un graphique est exporté tel qu'il finit : avec son chiffre géant.
+            step={LAST_STAGE}
             onStartEdit={() => {}}
             onStopEdit={() => {}}
           />

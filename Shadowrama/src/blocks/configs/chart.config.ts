@@ -1,4 +1,5 @@
 import type { BlockConfig, ChartBlockData, ChartDatum } from '../../types'
+import { LOOK_OPTIONS } from '../../charts/look'
 import { FONT_OPTIONS } from '../../utils/fonts'
 import { nextId } from '../../utils/ids'
 
@@ -8,7 +9,7 @@ function sampleData(): ChartDatum[] {
     { id: nextId(), label: 'T1', value: 32 },
     { id: nextId(), label: 'T2', value: 54 },
     { id: nextId(), label: 'T3', value: 41 },
-    { id: nextId(), label: 'T4', value: 78 },
+    { id: nextId(), label: 'T4', value: 78, highlight: true },
   ]
 }
 
@@ -23,14 +24,19 @@ const chartConfig: BlockConfig = {
   get defaultProps(): Partial<ChartBlockData> {
     return {
       chartKind: 'column',
+      look: 'theme',
+      story: 'click',
       data: sampleData(),
       colorMode: 'palette',
       accentColor: '#6c8cff',
       fontSize: 16,
       unit: '',
+      title: '',
+      annotation: '',
+      totalLabel: 'Total',
       showLabels: true,
       showValues: true,
-      showGrid: true,
+      showGrid: false,
       showLegend: true,
       smooth: true,
       ringWidth: 0.45,
@@ -40,16 +46,19 @@ const chartConfig: BlockConfig = {
       animDelay: 0.3,
       animEase: 'smooth',
       cascade: true,
-      width: 520,
-      height: 320,
+      width: 640,
+      height: 360,
     }
   },
   properties: [
+    { key: 'title', label: 'Titre', type: 'text', studio: true },
+    { key: 'annotation', label: 'Annotation (« +90 % au T4 »)', type: 'text', studio: true },
     { key: 'data', label: 'Données', type: 'chartData' },
     {
       key: 'chartKind',
       label: 'Type de graphique',
       type: 'select',
+      studio: true,
       options: [
         { label: 'Colonnes', value: 'column' },
         { label: 'Barres', value: 'bar' },
@@ -59,13 +68,31 @@ const chartConfig: BlockConfig = {
         { label: 'Anneau', value: 'donut' },
       ],
     },
-    { key: 'unit', label: 'Unité (%, k€…)', type: 'text' },
+    {
+      key: 'look',
+      label: 'Style',
+      type: 'select',
+      options: LOOK_OPTIONS,
+    },
+    {
+      key: 'story',
+      label: 'Étapes en présentation',
+      type: 'select',
+      showIf: { key: 'look', value: 'theme|keynote|neon|glass|editorial' },
+      options: [
+        { label: 'Au clic', value: 'click' },
+        { label: 'Auto', value: 'auto' },
+        { label: 'Aucune', value: 'none' },
+      ],
+    },
+    { key: 'unit', label: 'Unité (%, k€…)', type: 'text', studio: true },
+    { key: 'totalLabel', label: 'Libellé sous le total', type: 'text', showIf: { key: 'chartKind', value: 'donut' } },
     {
       key: 'colorMode',
       label: 'Couleurs',
       type: 'select',
       options: [
-        { label: 'Palette', value: 'palette' },
+        { label: 'Automatiques', value: 'palette' },
         { label: 'Couleur unique', value: 'single' },
       ],
     },

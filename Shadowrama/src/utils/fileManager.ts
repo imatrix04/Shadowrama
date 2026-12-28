@@ -3,6 +3,7 @@ import { isKnownBlockType } from '../blocks'
 import { registerMedia, getAllMediaForSave, clearMediaStore } from './mediaStore'
 import { clipboardMediaKeys } from './clipboard'
 import { nextId } from './ids'
+import { isLookId } from '../charts/look'
 import { normalizeChartData } from './chart'
 import { normalizeCells } from './table'
 import { normalizeFontFamily } from './fonts'
@@ -362,6 +363,13 @@ function normalizeBlock(block: BlockData): BlockData {
   if (clean.type === 'chart') {
     clean.data = normalizeChartData((clean as { data?: unknown }).data, nextId)
     if (clean.data.length === 0) clean.data = [{ id: nextId(), label: '', value: 0 }]
+    // Un graphique d'avant les styles garde son aspect.
+    if (!isLookId(clean.look)) clean.look = 'classic'
+    if (!['click', 'auto', 'none'].includes(clean.story ?? '')) delete clean.story
+    // Textes facultatifs, absents des anciens projets : autre chose que du texte est écarté.
+    for (const key of ['title', 'annotation', 'totalLabel'] as const) {
+      if (typeof clean[key] !== 'string') delete clean[key]
+    }
   }
 
   // Un tableau sans grille exploitable ferait planter le rendu.

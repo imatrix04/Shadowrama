@@ -169,21 +169,25 @@ export function asPolygon(value: unknown): ShapePolygon {
   })
 }
 
-/** Données d'un graphique : une liste de { label, value, color? }, au moins une, valeurs positives. */
+/** Données d'un graphique : une liste de { label, value, color?, highlight? }, au moins une, valeurs positives. */
 export function asChartData(value: unknown): ChartDatum[] {
   if (!Array.isArray(value) || value.length < 1 || value.length > MAX_CHART_DATA) {
     fail(`\`data\` doit être une liste de 1 à ${MAX_CHART_DATA} éléments { "label": texte, "value": nombre }.`)
   }
-  return (value as unknown[]).map((item, index) => {
+  const data = (value as unknown[]).map((item, index): ChartDatum => {
     const d = asObject(item, `\`data[${index}]\``)
     if (typeof d.label !== 'string') fail(`\`data[${index}].label\` doit être du texte.`)
+    if (d.highlight !== undefined && typeof d.highlight !== 'boolean') fail(`\`data[${index}].highlight\` doit être vrai ou faux.`)
     return {
       id: nextId(),
       label: (d.label as string).slice(0, 60),
       value: asNumber(d.value, `\`data[${index}].value\``, 0, 1e12),
       ...(d.color !== undefined && { color: asColor(d.color, `\`data[${index}].color\``) }),
+      ...(d.highlight === true && { highlight: true }),
     }
   })
+  if (data.filter(d => d.highlight).length > 1) fail('Une seule donnée peut porter `highlight`.')
+  return data
 }
 
 /**

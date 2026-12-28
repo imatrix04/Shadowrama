@@ -17,7 +17,9 @@ export const blockTools: ToolFamily = {
       name: 'add_block',
       description:
         'Ajoute un bloc (texte, titre, forme, image, vidéo, graphique, ou carrousel / page web en mode Ultra) sur une diapositive. '
-        + 'GRAPHIQUE : `props.chartKind` (column, bar, line, area, pie, donut) et `props.data` = liste de { label, value, color? } ; '
+        + 'GRAPHIQUE : `props.chartKind` (column, bar, line, area, pie, donut) et `props.data` = liste de { label, value, color?, highlight? } ; '
+        + '`highlight: true` sur UNE donnée la garde en couleur et grise les autres ; `title` et `annotation` (« +90 % au T4 ») sont affichés dans le bloc ; '
+        + '`look: theme` suit le thème, `story` (click, auto, none) règle les étapes en présentation ; '
         + "il s'anime à l'apparition (animated, animSeconds, cascade). "
         + `TABLEAU : \`props.cells\` = liste de lignes, chacune une liste de cellules (la première ligne est l'en-tête), `
         + `ex. [["Offre","Prix"],["Basique","9 €"]] (jusqu'à ${MAX_TABLE_ROWS} lignes × ${MAX_TABLE_COLS} colonnes), `
