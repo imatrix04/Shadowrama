@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import type { ChartDatum } from '../../types'
 import { parseAmount } from '../../charts/pasteData'
-import { MAX_CHART_DATA, setHighlight } from '../../utils/chart'
+import { MAX_CHART_DATA, highlighted, toggleHighlight } from '../../utils/chart'
 import { nextId } from '../../utils/ids'
 import ColorPicker from '../ui/ColorPicker'
 import Icon from '../ui/Icon'
@@ -70,6 +70,9 @@ export default function ChartDataTable({ data, unit, colors, colorOf, onChange, 
 
   const rows: (ChartDatum & { spare?: boolean })[] =
     data.length < MAX_CHART_DATA ? [...data, { id: spare, label: '', value: 0, spare: true }] : data
+
+  // Plusieurs données à retenir : l'étoile laisse place à leur ordre de présentation.
+  const order = highlighted(data)
 
   const write = (row: ChartDatum & { spare?: boolean }, changes: Partial<ChartDatum>) => {
     if (row.spare) {
@@ -158,9 +161,9 @@ export default function ChartDataTable({ data, unit, colors, colorOf, onChange, 
               <span className={styles.tools}>
                 <button
                   type="button" className={styles.star} aria-pressed={!!row.highlight} title="Mettre en avant"
-                  aria-label={`Mettre en avant « ${name} »`} onClick={() => onChange(setHighlight(data, row.highlight ? null : row.id))}
+                  aria-label={`Mettre en avant « ${name} »`} onClick={() => onChange(toggleHighlight(data, row.id))}
                 >
-                  <Icon name="star" size={15} />
+                  {row.highlight && order.length > 1 ? <b>{order.indexOf(i) + 1}</b> : <Icon name="star" size={15} />}
                 </button>
                 <button type="button" className={styles.remove} title="Supprimer" aria-label={`Supprimer « ${name} »`} onClick={() => onRemove(row.id)}>
                   <Icon name="close" size={13} />

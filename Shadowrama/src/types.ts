@@ -391,8 +391,12 @@ export interface ChartDatum {
   value: number
   /** Remplace la couleur calculée (palette ou couleur unique) pour cette donnée. */
   color?: string
-  /** Donnée mise en avant : elle garde sa couleur, les autres passent en gris. Une seule par graphique. */
+  /** Donnée mise en avant : elle garde sa couleur, celles qui ne le sont pas passent en gris. */
   highlight?: boolean
+  /** Place dans l'ordre de présentation des données mises en avant ; sans elle, l'ordre du graphique. */
+  rank?: number
+  /** Message de cette donnée (« +90 % au T4 »), quand elle est mise en avant. */
+  note?: string
 }
 
 export type ChartEase = 'smooth' | 'bounce' | 'linear'
@@ -418,7 +422,7 @@ export interface ChartBlockData extends BaseBlockData {
   story?: ChartStory
   /** Titre affiché en haut du bloc. */
   title?: string
-  /** Message à retenir (« +90 % au T4 ») : relié à la donnée mise en avant, sinon placé sous le titre. */
+  /** Message à retenir (« +90 % au T4 ») : celui de la première donnée mise en avant si elle n'a pas de `note`, sinon placé sous le titre. */
   annotation?: string
   /** Libellé sous le total, au centre de l'anneau. */
   totalLabel?: string

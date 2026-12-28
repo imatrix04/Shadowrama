@@ -2,7 +2,7 @@ import { getBlockProperties } from '../../blocks'
 import { ICONS, isIconId } from '../../blocks/iconArt'
 import type { Features } from '../../hooks/useFeatures'
 import type { BlockData, BlockProperty, ChartDatum, Slide, SlideNumbering } from '../../types'
-import { MAX_CHART_DATA } from '../../utils/chart'
+import { MAX_CHART_DATA, MAX_NOTE } from '../../utils/chart'
 import { nextId } from '../../utils/ids'
 import { POLYGON_PRESETS } from '../../utils/shapePolygon'
 import type { ShapePolygon } from '../../utils/shapePolygon'
@@ -169,7 +169,12 @@ export function asPolygon(value: unknown): ShapePolygon {
   })
 }
 
-/** Données d'un graphique : une liste de { label, value, color?, highlight? }, au moins une, valeurs positives. */
+function asNote(value: unknown, what: string): string {
+  if (typeof value !== 'string') fail(`${what} doit être du texte.`)
+  return (value as string).slice(0, MAX_NOTE)
+}
+
+/** Données d'un graphique : une liste de { label, value, color?, highlight?, rank?, note? }, au moins une, valeurs positives. */
 export function asChartData(value: unknown): ChartDatum[] {
   if (!Array.isArray(value) || value.length < 1 || value.length > MAX_CHART_DATA) {
     fail(`\`data\` doit être une liste de 1 à ${MAX_CHART_DATA} éléments { "label": texte, "value": nombre }.`)
@@ -184,9 +189,10 @@ export function asChartData(value: unknown): ChartDatum[] {
       value: asNumber(d.value, `\`data[${index}].value\``, 0, 1e12),
       ...(d.color !== undefined && { color: asColor(d.color, `\`data[${index}].color\``) }),
       ...(d.highlight === true && { highlight: true }),
+      ...(d.rank !== undefined && { rank: asNumber(d.rank, `\`data[${index}].rank\``, 1, MAX_CHART_DATA) }),
+      ...(d.note !== undefined && { note: asNote(d.note, `\`data[${index}].note\``) }),
     }
   })
-  if (data.filter(d => d.highlight).length > 1) fail('Une seule donnée peut porter `highlight`.')
   return data
 }
 

@@ -3,7 +3,6 @@ import type { ChartBlockData } from '../../types'
 import ChartBlock from '../../blocks/registry/ChartBlock'
 import { draggedValue, pixelsPerUnit } from '../../charts/dragValue'
 import { SlideThemeContext } from '../../charts/slideTheme'
-import type { Stage } from '../../charts/story'
 import type { Theme } from '../../design/themes'
 import { safeValue } from '../../utils/chart'
 import styles from './ChartStudio.module.css'
@@ -11,7 +10,10 @@ import styles from './ChartStudio.module.css'
 interface Props {
   block: ChartBlockData
   theme: Theme
-  stage: Stage
+  /** Étape du récit ; null = vue d'ensemble. */
+  step: number | null
+  /** L'étape montre une donnée en grand : rien à saisir sur le dessin. */
+  zoomed: boolean
   /** Récit joué en entier ; change à chaque lecture demandée. */
   playing: number | null
   onPick: (index: number) => void
@@ -23,15 +25,14 @@ const DRAG_THRESHOLD = 4
 const ignore = () => {}
 
 /** Aperçu vivant : un clic met une donnée en avant, un glissement change sa valeur. */
-export default function ChartStage({ block, theme, stage, playing, onPick, onValue }: Props) {
+export default function ChartStage({ block, theme, step, zoomed, playing, onPick, onValue }: Props) {
   const frame = useRef<HTMLDivElement>(null)
   const surface = useRef<HTMLDivElement>(null)
   const [scale, setScale] = useState(1)
   const { width, height, chartKind } = block
   const radial = chartKind === 'pie' || chartKind === 'donut'
   const sideways = chartKind === 'bar'
-  // Au dernier temps, il ne reste qu'un chiffre : rien à saisir sur le dessin.
-  const live = playing === null && stage < 2
+  const live = playing === null && !zoomed
 
   useLayoutEffect(() => {
     const el = frame.current
@@ -53,8 +54,8 @@ export default function ChartStage({ block, theme, stage, playing, onPick, onVal
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!live || e.button !== 0) return
-    // Encore en train de pousser : les positions ne disent pas les valeurs.
-    if (surface.current?.querySelector('[data-growing]')) return
+    // Encore en train de pousser, les positions ne disent pas les valeurs : on peut choisir, pas tirer.
+    const fixed = radial || !!surface.current?.querySelector('[data-growing]')
     e.preventDefault()
     const marks = measure()
     let index: number
@@ -78,7 +79,7 @@ export default function ChartStage({ block, theme, stage, playing, onPick, onVal
 
     const onMove = (m: PointerEvent) => {
       const pixels = sideways ? m.clientX - from.x : from.y - m.clientY
-      if (radial || (!moved && Math.abs(pixels) < DRAG_THRESHOLD)) return
+      if (fixed || (!moved && Math.abs(pixels) < DRAG_THRESHOLD)) return
       moved = true
       onValue(index, draggedValue(values[index], pixels, slope, max, whole))
     }
@@ -96,7 +97,7 @@ export default function ChartStage({ block, theme, stage, playing, onPick, onVal
   const shown: ChartBlockData = playing !== null
     ? { ...block, story: 'auto' }
     // Hors lecture, un changement de type se rejoue vite : on est là pour travailler.
-    : { ...block, story: block.story === 'none' ? 'none' : 'click', animSeconds: 0.5, animDelay: 0 }
+    : { ...block, story: step === null ? 'none' : 'click', animSeconds: 0.5, animDelay: 0 }
   return (
     <div ref={frame} className={styles.stage} style={{ background: theme.colors.bg }}>
       <div
@@ -111,7 +112,7 @@ export default function ChartStage({ block, theme, stage, playing, onPick, onVal
       >
         <SlideThemeContext value={theme}>
           <ChartBlock
-            key={playing ?? 'still'} block={shown} mode="present" step={stage} ultra={false}
+            key={playing ?? 'still'} block={shown} mode="present" step={step ?? undefined} ultra={false}
             isEditing={false} onUpdate={ignore} onStartEdit={ignore} onStopEdit={ignore}
           />
         </SlideThemeContext>

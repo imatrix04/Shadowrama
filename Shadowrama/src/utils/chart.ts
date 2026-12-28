@@ -8,6 +8,8 @@ export const CHART_PALETTE = [
 ]
 
 export const MAX_CHART_DATA = 24
+/** Longueur du message d'une donnée mise en avant. */
+export const MAX_NOTE = 160
 export const DEFAULT_CHART_INK = 'var(--slide-ink)'
 
 export function clamp01(n: number): number {
@@ -26,18 +28,39 @@ export function datumColor(block: Pick<ChartBlockData, 'colorMode' | 'accentColo
   return CHART_PALETTE[index % CHART_PALETTE.length]
 }
 
-/** Position de la donnée mise en avant, ou -1. */
-export function highlightIndex(data: ChartDatum[]): number {
-  return data.findIndex(d => d.highlight === true)
+/** Positions des données mises en avant, dans l'ordre où elles se présentent. */
+export function highlighted(data: ChartDatum[]): number[] {
+  return data
+    .map((d, i) => ({ i, rank: d.highlight === true ? d.rank ?? Infinity : null }))
+    .filter((d): d is { i: number; rank: number } => d.rank !== null)
+    .sort((a, b) => (a.rank === b.rank ? a.i - b.i : a.rank - b.rank))
+    .map(d => d.i)
 }
 
-/** Met en avant la donnée `id`, seule ; `null` retire la mise en avant. */
-export function setHighlight(data: ChartDatum[], id: number | null): ChartDatum[] {
+/** Les mêmes, sans celles qui n'ont rien à montrer. */
+export const focusOrder = (data: ChartDatum[]) => highlighted(data).filter(i => safeValue(data[i].value) > 0)
+
+/** Met en avant les données `ids`, dans cet ordre, et elles seules. Les messages sont conservés. */
+export function setHighlights(data: ChartDatum[], ids: number[]): ChartDatum[] {
   return data.map(d => {
     const rest = { ...d }
     delete rest.highlight
-    return d.id === id ? { ...rest, highlight: true } : rest
+    delete rest.rank
+    const rank = ids.indexOf(d.id)
+    return rank < 0 ? rest : { ...rest, highlight: true, rank: rank + 1 }
   })
+}
+
+/** Ajoute la donnée `id` à la suite des mises en avant, ou l'en retire. */
+export function toggleHighlight(data: ChartDatum[], id: number): ChartDatum[] {
+  const ids = highlighted(data).map(i => data[i].id)
+  return setHighlights(data, ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id])
+}
+
+/** Message d'une donnée : le sien, sinon celui du graphique pour la première mise en avant. */
+export function noteOf(block: Pick<ChartBlockData, 'data' | 'annotation'>, index: number): string {
+  const own = block.data[index]?.note
+  return (own ?? (highlighted(block.data)[0] === index ? block.annotation : undefined) ?? '').trim()
 }
 
 export interface ChartTone {
@@ -66,7 +89,9 @@ export function chartTone(block: Pick<ChartBlockData, 'backgroundColor' | 'textC
 /** Le graphique en une phrase : lecteur d'écran et texte alternatif PowerPoint. */
 export function chartSummary(block: Pick<ChartBlockData, 'data' | 'unit' | 'title' | 'annotation'>): string {
   const values = block.data.map(d => `${d.label} : ${formatValue(safeValue(d.value), block.unit)}`).join(', ')
-  return ['Graphique', block.title?.trim(), block.annotation?.trim(), values].filter(Boolean).join('. ')
+  const lit = highlighted(block.data)
+  const notes = lit.length ? lit.map(i => noteOf(block, i)) : [block.annotation?.trim()]
+  return ['Graphique', block.title?.trim(), ...notes, values].filter(Boolean).join('. ')
 }
 
 /**
@@ -213,7 +238,7 @@ export function segmentPath(
 /** Nettoie une liste de données lue dans un projet ou fournie par l'assistant. */
 export function normalizeChartData(raw: unknown, makeId: () => number): ChartDatum[] {
   if (!Array.isArray(raw)) return []
-  const data: ChartDatum[] = raw
+  return raw
     .filter((d): d is Record<string, unknown> => !!d && typeof d === 'object')
     .slice(0, MAX_CHART_DATA)
     .map(d => ({
@@ -222,9 +247,7 @@ export function normalizeChartData(raw: unknown, makeId: () => number): ChartDat
       value: safeValue(d.value),
       ...(typeof d.color === 'string' && d.color ? { color: d.color } : {}),
       ...(d.highlight === true ? { highlight: true } : {}),
+      ...(d.highlight === true && typeof d.rank === 'number' && Number.isFinite(d.rank) ? { rank: d.rank } : {}),
+      ...(typeof d.note === 'string' ? { note: d.note.slice(0, MAX_NOTE) } : {}),
     }))
-  // Une seule donnée mise en avant : la première.
-  const first = highlightIndex(data)
-  data.forEach((d, i) => { if (i !== first) delete d.highlight })
-  return data
 }

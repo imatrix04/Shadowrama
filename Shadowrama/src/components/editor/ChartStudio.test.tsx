@@ -70,11 +70,24 @@ describe('atelier graphique', () => {
     open()
     expect(screen.getByLabelText('Chiffre').getAttribute('placeholder')).toMatch(/\+50/)
     type(screen.getByLabelText('Phrase'), 'au T4')
-    expect(block.annotation).toBe('au T4')
+    expect(block.data[1].note).toBe('au T4')
     type(screen.getByLabelText('Chiffre'), '+90 %')
-    expect(block.annotation).toBe('+90 % au T4')
+    expect(block.data[1].note).toBe('+90 % au T4')
     type(screen.getByLabelText('Chiffre'), 'beaucoup')
-    expect(block.annotation).toBe('au T4')
+    expect(block.data[1].note).toBe('au T4')
+  })
+
+  it('met plusieurs données en avant, dans l\'ordre voulu, chacune avec son message', () => {
+    open()
+    fireEvent.click(screen.getByLabelText('Mettre en avant « T3 »'))
+    expect(block.data.map(d => d.rank)).toEqual([2, 1])
+    type(screen.getAllByLabelText('Phrase')[1], 'le creux')
+    fireEvent.keyDown(screen.getByLabelText(/Changer la place de « T3 »/), { key: 'ArrowUp' })
+    expect(block.data.map(d => d.rank)).toEqual([1, 2])
+    expect(block.data[0].note).toBe('le creux')
+    expect((screen.getAllByLabelText('Phrase')[0] as HTMLInputElement).value).toBe('le creux')
+    fireEvent.click(screen.getByLabelText('Ne plus mettre en avant « T4 »'))
+    expect(block.data.map(d => !!d.highlight)).toEqual([true, false])
   })
 
   it('un tableau vidé ne casse rien', () => {

@@ -121,6 +121,7 @@
 
 .steps button:hover { color: var(--editor-text); border-color: var(--accent); }
 .steps button[aria-pressed='true'] { color: var(--editor-text); border-color: var(--accent); background: var(--accent-bg-soft); }
+.steps button span { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .steps .play { margin-left: auto; color: var(--editor-text); }
 
 /* ── Saisie ─────────────────────────────────────────────────────────────── */
@@ -257,9 +258,45 @@
 .options { display: flex; align-items: center; gap: 0.75rem; }
 .options > :first-child { flex: 1; margin: 0; }
 
-.hot { display: flex; align-items: center; gap: 0.35rem; margin: 0 0 0.6rem; }
-.hot svg { flex: none; color: var(--accent); fill: currentColor; }
-.hot span { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.focusList { display: grid; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
+.focusCard { padding: 0.5rem 0.6rem 0.6rem; border: 1px solid var(--overlay-4); border-radius: 10px; }
+.focusCard { background: var(--editor-bg-raised); }
+.focusCard[data-dragged] { border-color: var(--accent); box-shadow: 0 10px 28px color-mix(in srgb, var(--shadow-ink) 45%, transparent); }
+.focusHead { display: flex; align-items: center; gap: 0.2rem; margin-bottom: 0.35rem; }
+.focusHead[data-movable] { cursor: grab; touch-action: none; user-select: none; }
+.focusCard[data-dragged] .focusHead { cursor: grabbing; }
+.focusHead span { flex: 1; min-width: 0; margin-left: 0.3rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.focusHead b,
+.star b {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 0.7rem;
+  line-height: 1;
+}
+
+.focusHead button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  color: var(--editor-text-muted);
+}
+
+.dialog .focusHead .handle { width: 16px; cursor: inherit; }
+.focusHead .handle:hover .grip { opacity: 0.9; }
+.focusHead .grip { flex: none; margin: 0; cursor: inherit; }
+.focusHead button:hover:not(:disabled) { background: var(--overlay-3); color: var(--editor-text); }
 .pair { display: grid; grid-template-columns: 108px minmax(0, 1fr); gap: 0.5rem; }
 .pair label { display: grid; gap: 0.25rem; font-size: 0.74rem; color: var(--editor-text-muted); }
 .pair .cell { font-size: 0.85rem; }

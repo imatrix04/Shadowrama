@@ -6,7 +6,8 @@ import { resolveTheme } from '../design/themes'
 import { parseManifestSlides } from '../utils/fileManager'
 import { resolveLook } from './look'
 import { chartScene } from './scene'
-import { NOT_STARTED, advance, chartHeadline, isAt, phasesAt, slideSteps, stagesAt } from './story'
+import { NOT_STARTED, advance, autoStep, chartHeadline, isAt, phasesAt, slideSteps, stagesAt, storyBeats, storySeconds } from './story'
+import type { Beat, Phases } from './story'
 
 const chart = (extra: Partial<ChartBlockData> = {}) => ({
   id: 1, type: 'chart', x: 0, y: 0, width: 640, height: 360, chartKind: 'column', look: 'theme',
@@ -44,15 +45,59 @@ describe('chiffre géant', () => {
   })
 })
 
+const several = [
+  { id: 1, label: 'T1', value: 20, highlight: true, rank: 2, note: 'le départ' },
+  { id: 2, label: 'T2', value: 0, highlight: true },
+  { id: 3, label: 'T3', value: 41 },
+  { id: 4, label: 'T4', value: 78, highlight: true, rank: 1 },
+]
+
+/** Toutes les images jouées jusqu'à l'étape voulue. */
+const run = (from: Phases, beat: Beat) => {
+  const frames = [from]
+  for (let i = 0; i < 400 && !isAt(frames.at(-1)!, beat); i++) frames.push(advance(frames.at(-1)!, beat, 1 / 60, 1.2))
+  return frames
+}
+
+describe('plusieurs données mises en avant', () => {
+  it('se présentent dans leur ordre, puis se réunissent ; une valeur nulle est passée', () => {
+    expect(storyBeats({ data: several })).toEqual([
+      { lit: [], hero: null }, { lit: [4], hero: null }, { lit: [4], hero: 4 },
+      { lit: [1], hero: null }, { lit: [1], hero: 1 }, { lit: [4, 1], hero: null },
+    ])
+    expect(slideSteps([chart({ data: several })])).toBe(5)
+  })
+
+  it('la vue recule avant de changer de donnée, sans rallumer les autres au passage', () => {
+    const beats = storyBeats({ data: several })
+    const frames = run(phasesAt(beats[2]), beats[4])
+    expect(frames.at(-1)).toEqual(phasesAt(beats[4]))
+    const turn = frames.findIndex(p => p.on === 1)
+    expect(frames[turn].hero).toBe(0)
+    for (const p of frames) expect(Object.values(p.heat).reduce((a, b) => a + b, 0)).toBeGreaterThan(0.95)
+  })
+
+  it('chacune a son chiffre et son message', () => {
+    const block = chart({ data: several, annotation: '+90 % au T4' })
+    expect(plain(chartHeadline(block, 3)!.text)).toBe('+90 %')
+    expect(chartHeadline(block, 0)).toMatchObject({ text: '20', caption: 'le départ' })
+  })
+
+  it('en automatique, passe par toutes les étapes et laisse à la diapositive le temps de finir', () => {
+    const beats = storyBeats({ data: several })
+    const seen = Array.from({ length: 200 }, (_, i) => autoStep(beats, i / 10))
+    expect([...new Set(seen)]).toEqual([0, 1, 2, 3, 4, 5])
+    expect(storySeconds([chart({ data: several })])).toBeGreaterThan(seen.indexOf(5) / 10)
+    expect(storySeconds([chart({ story: 'none' })])).toBe(0)
+  })
+})
+
 describe('récit', () => {
   it('atteint chaque étape et sait en revenir', () => {
-    const run = (from = NOT_STARTED, stage: 0 | 1 | 2) => {
-      let p = from
-      for (let i = 0; i < 400 && !isAt(p, stage); i++) p = advance(p, stage, 1 / 60, 1.2)
-      return p
-    }
-    expect(run(NOT_STARTED, 2)).toEqual(phasesAt(2))
-    expect(run(phasesAt(2), 0)).toEqual(phasesAt(0))
+    const beats = storyBeats(chart())
+    expect(beats).toHaveLength(3)
+    expect(run(NOT_STARTED, beats[2]).at(-1)).toEqual(phasesAt(beats[2]))
+    expect(run(phasesAt(beats[2]), beats[0]).at(-1)).toEqual(phasesAt(beats[0]))
   })
 
   it('compte les clics et raconte les graphiques l’un après l’autre', () => {
@@ -70,6 +115,7 @@ describe('mise en scène', () => {
   const datasets = [
     chart().data,
     [{ id: 1, label: 'Seule', value: 5, highlight: true }],
+    several,
     [{ id: 1, label: 'Zéro', value: 0 }, { id: 2, label: 'Tout', value: 9, highlight: true }],
     Array.from({ length: 24 }, (_, i) => ({ id: i, label: `Mois ${i}`, value: i * 1000, highlight: i === 23 || undefined })),
   ]
@@ -77,12 +123,13 @@ describe('mise en scène', () => {
   it.each(kinds)('%s : tout reste valide et dans le cadre, à chaque étape', chartKind => {
     for (const theme of THEMES) for (const data of datasets) for (const [width, height] of [[640, 360], [220, 160]]) {
       const block = chart({ chartKind, data, width, height, title: 'Un titre plutôt long pour ce graphique', showGrid: true, unit: 'k€', totalLabel: 'Total' })
-      for (const phases of [NOT_STARTED, { grow: 0.4, focus: 0, hero: 0 }, phasesAt(1), { grow: 1, focus: 1, hero: 0.5 }, phasesAt(2)]) {
+      const beats = storyBeats(block)
+      for (const phases of [NOT_STARTED, { ...NOT_STARTED, grow: 0.4 }, { ...phasesAt(beats[2]), hero: 0.5 }, ...beats.map(phasesAt)]) {
         const scene = chartScene(block, theme.chart, { ...theme.fonts, boldTitles: theme.boldTitles }, phases)
         expect(JSON.stringify(scene)).not.toMatch(/NaN|Infinity|null,null/)
         for (const m of scene.marks) expect(m.d).not.toMatch(/NaN|Infinity|undefined/)
       }
-      const { headline } = chartScene(block, theme.chart, { ...theme.fonts, boldTitles: theme.boldTitles }, phasesAt(2))
+      const { headline } = chartScene(block, theme.chart, { ...theme.fonts, boldTitles: theme.boldTitles }, phasesAt(beats[2]))
       expect(headline!.opacity).toBe(1)
       expect(headline!.y - headline!.size * 0.8).toBeGreaterThan(-1)
       expect(headline!.y).toBeLessThan(height)

@@ -1,7 +1,7 @@
 import { useContext, useId } from 'react'
 import { neutralTheme } from '../design/themes'
 import type { BlockComponentProps, ChartBlockData } from '../types'
-import { chartSummary, highlightIndex, safeValue } from '../utils/chart'
+import { chartSummary, clamp01, safeValue } from '../utils/chart'
 import { fontStack } from '../utils/fonts'
 import { Paint } from './ChartPaint'
 import { fade, halo, mix } from './color'
@@ -10,8 +10,7 @@ import type { ChartLook } from './look'
 import { chartScene } from './scene'
 import type { Scene } from './scene'
 import { SlideThemeContext } from './slideTheme'
-import { LAST_STAGE } from './story'
-import type { Stage } from './story'
+import { overview, storyBeats } from './story'
 import { useChartPhases } from './useChartPhases'
 
 const FALLBACK_THEME = neutralTheme('#1f1b17')
@@ -66,16 +65,16 @@ export default function StoryChart({ block, mode, step, settled = false, autoRun
   const data = Array.isArray(block.data) ? block.data : []
   const chart: ChartBlockData = { ...block, data }
   const story = block.story ?? 'click'
-  const hasFocus = highlightIndex(data) >= 0
-  // Sans étape imposée (éditeur, vignettes), on montre toutes les données et celle qui compte.
+  const beats = storyBeats(chart)
   const presenting = mode === 'present'
   const chained = presenting && (story === 'auto' || (autoRun && story === 'click'))
-  const wanted = chained ? LAST_STAGE : step ?? (presenting && story === 'click' ? 0 : 1)
-  const stage = (hasFocus ? Math.min(story === 'none' ? 1 : LAST_STAGE, story === 'none' ? 1 : wanted) : 0) as Stage
+  const wanted = step ?? (presenting && story === 'click' ? 0 : undefined)
+  // Sans étape imposée (éditeur, vignettes), on montre tout, les données qui comptent allumées.
+  const beat = story === 'none' || wanted === undefined ? overview(chart) : beats[Math.min(wanted, beats.length - 1)]
 
   const phases = useChartPhases({
     active: (presenting || mode === 'edit') && block.animated !== false && !reducedMotion(),
-    stage, auto: chained, settled: settled || (presenting && !chained && (step ?? 0) > 0),
+    beats: chained ? beats : [beat], settled: settled || (presenting && !chained && (step ?? 0) > 0),
     seconds: block.animSeconds ?? 1.2, delay: block.animDelay ?? 0.3,
     replayKey: [block.chartKind, block.look, block.animSeconds, block.animDelay, block.animEase, block.cascade].join('|'),
   })
@@ -93,7 +92,7 @@ export default function StoryChart({ block, mode, step, settled = false, autoRun
   const [width, height] = [Math.max(1, block.width), Math.max(1, block.height)]
   const empty = !data.some(d => safeValue(d.value) > 0)
   const scene = chartScene(empty ? { ...chart, data: [], chartKind: 'bar' } : chart, look, fonts, phases)
-  const { focus, heat, curve } = scene
+  const { told, heat, dim, curve } = scene
   const radial = block.chartKind === 'pie' || block.chartKind === 'donut'
   const unit = Math.min(width, height) * 0.045
 
@@ -102,13 +101,12 @@ export default function StoryChart({ block, mode, step, settled = false, autoRun
     const chosen = data[i].color
     // Les parts d'un tout vont d'un accent à l'autre : la légende doit permettre de les reconnaître.
     const part = radial ? mix(accent, tint, i / Math.max(1, data.length - 1)) : null
-    if (focus < 0) return chosen ?? part ?? accent
-    const before = chosen ?? part ?? rest
-    return i === focus ? mix(before, chosen ?? accent, heat) : mix(before, quiet, heat)
+    if (!told) return chosen ?? part ?? accent
+    return mix(mix(chosen ?? part ?? rest, quiet, clamp01(dim - heat[i])), chosen ?? accent, heat[i])
   }
-  const curveColor = focus < 0 ? accent : mix(rest, quiet, heat * 0.5)
+  const curveColor = told ? mix(rest, quiet, dim * 0.5) : accent
   /** Une donnée unique ou sans rivale est toujours « en avant ». */
-  const hot = (i: number) => (focus < 0 ? 0.35 : i === focus ? heat : 0)
+  const hot = (i: number) => (told ? heat[i] : 0.35)
   // Un halo sur fond clair ne se lit pas comme de la lumière.
   const glow = theme.dark ? look.glow : 0
 
@@ -149,12 +147,12 @@ export default function StoryChart({ block, mode, step, settled = false, autoRun
                 style={halo(curveColor, unit * 0.6, glow * 0.9)}
               />
             </g>
-            {curve.drop && (
+            {curve.drops.map(d => (
               <line
-                x1={curve.drop.x} x2={curve.drop.x} y1={curve.drop.y1} y2={curve.drop.y2}
-                stroke={color(focus)} strokeOpacity={curve.drop.opacity} strokeWidth={2} strokeDasharray="2 6" strokeLinecap="round"
+                key={d.index} x1={d.x} x2={d.x} y1={d.y1} y2={d.y2}
+                stroke={color(d.index)} strokeOpacity={d.opacity} strokeWidth={2} strokeDasharray="2 6" strokeLinecap="round"
               />
-            )}
+            ))}
           </>
         )}
 

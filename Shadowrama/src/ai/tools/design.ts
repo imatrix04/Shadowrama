@@ -185,7 +185,7 @@ export const designTools: ToolFamily = {
               right: { type: 'object', properties: { title: { type: 'string' }, points: { type: 'array', items: { type: 'string' } } } },
               data: {
                 type: 'array',
-                items: { type: 'object', properties: { label: { type: 'string' }, value: { type: 'number' }, highlight: { type: 'boolean', description: 'Une seule donnée : elle reste en couleur, les autres passent en gris.' } }, required: ['label', 'value'] },
+                items: { type: 'object', properties: { label: { type: 'string' }, value: { type: 'number' }, highlight: { type: 'boolean', description: 'Une ou plusieurs données : elles restent en couleur, les autres passent en gris.' }, note: { type: 'string', description: 'Message de cette donnée mise en avant (« +90 % au T4 »).' } }, required: ['label', 'value'] },
               },
               chartKind: { type: 'string', enum: [...CHART_KINDS] },
               unit: { type: 'string' },

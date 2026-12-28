@@ -1,7 +1,7 @@
 import { textWidth } from '../design/textMetrics'
 import type { ChartBlockData } from '../types'
 import {
-  clamp01, easeProgress, formatValue, highlightIndex, itemProgress, linePath, niceScale, safeValue, segmentPath,
+  clamp01, easeProgress, formatValue, focusOrder, itemProgress, linePath, niceScale, safeValue, segmentPath,
 } from '../utils/chart'
 import type { ChartLook } from './look'
 import { barShape } from './shapes'
@@ -47,8 +47,8 @@ export interface SceneCurve {
   strokeWidth: number
   /** Partie dévoilée, de gauche à droite ; null une fois le tracé complet. */
   reveal: Rect | null
-  /** Fil entre le point mis en avant et la base. */
-  drop: { x: number; y1: number; y2: number; opacity: number } | null
+  /** Fils entre les points mis en avant et la base. */
+  drops: { index: number; x: number; y1: number; y2: number; opacity: number }[]
 }
 
 export interface Scene {
@@ -59,9 +59,11 @@ export interface Scene {
   keys: { index: number; x: number; y: number; r: number; opacity: number }[]
   rules: { x1: number; y1: number; x2: number; y2: number; opacity: number }[]
   headline: { text: string; x: number; y: number; size: number; opacity: number } | null
-  /** Donnée mise en avant (-1 : aucune), et avancement adouci de la mise en avant. */
-  focus: number
-  heat: number
+  /** Le graphique a-t-il des données mises en avant ? */
+  told: boolean
+  /** Avancement adouci de la mise en avant de chaque donnée, et retrait des autres. */
+  heat: number[]
+  dim: number
 }
 
 export interface SceneFonts { title: string; body: string; boldTitles: boolean }
@@ -84,12 +86,15 @@ export function chartScene(block: ChartBlockData, look: ChartLook, fonts: SceneF
   const max = Math.max(0, ...values)
   const total = values.reduce((a, b) => a + b, 0)
 
-  const wanted = highlightIndex(block.data)
-  const focus = wanted >= 0 && values[wanted] > 0 ? wanted : -1
-  const heat = focus < 0 ? 0 : smooth(phases.focus)
-  const hero = focus < 0 ? 0 : smooth(phases.hero)
+  const told = focusOrder(block.data).length > 0
+  const heat = block.data.map((d, i) => (values[i] > 0 ? smooth(phases.heat[d.id] ?? 0) : 0))
+  // Quand une donnée passe le relais à une autre, le retrait du reste ne bouge pas.
+  const dim = clamp01(heat.reduce((a, b) => a + b, 0))
+  const on = phases.on === null ? -1 : block.data.findIndex(d => d.id === phases.on)
+  const hero = on < 0 ? 0 : smooth(phases.hero)
   const away = 1 - clamp01(hero * 1.8)
-  const hot = (i: number) => i === focus
+  /** Donnée sur laquelle on zoome. */
+  const star = (i: number) => i === on
 
   const titleFont = { fontFamily: fonts.title, bold: fonts.boldTitles }
   const bodyFont = { fontFamily: fonts.body }
@@ -110,7 +115,7 @@ export function chartScene(block: ChartBlockData, look: ChartLook, fonts: SceneF
     return lines.map(l => cut(l, size, width, style))
   }
 
-  const scene: Scene = { marks: [], curve: null, texts: [], keys: [], rules: [], headline: null, focus, heat }
+  const scene: Scene = { marks: [], curve: null, texts: [], keys: [], rules: [], headline: null, told, heat, dim }
   const { marks, texts, keys, rules } = scene
 
   const pad = Math.min(W, H) * 0.06
@@ -129,9 +134,10 @@ export function chartScene(block: ChartBlockData, look: ChartLook, fonts: SceneF
   const share = (v: number) => (scale.max > 0 ? v / scale.max : 0)
   const progress = (i: number) => easeProgress(block.animEase, itemProgress(phases.grow, i, count, !!block.cascade))
   const valueSize = fs * 1.3
-  const grown = (i: number) => lerp(valueSize, valueSize * 1.45, hot(i) ? heat : 0)
+  const grown = (i: number) => lerp(valueSize, valueSize * 1.45, heat[i])
   const valueText = (i: number, p: number) => formatValue(values[i] * clamp01(p), unit)
-  const presence = (i: number) => (hot(i) ? 1 : lerp(1, DIM, heat) * away)
+  const lively = (i: number) => lerp(lerp(1, DIM, dim), 1, heat[i])
+  const presence = (i: number) => (star(i) ? lerp(lively(i), 1, hero) : lively(i) * away)
   const ticks: number[] = []
   if (showGrid) for (let v = 0; v <= scale.max + scale.step / 2; v += scale.step) ticks.push(v)
 
@@ -156,21 +162,33 @@ export function chartScene(block: ChartBlockData, look: ChartLook, fonts: SceneF
     }
     if (look.base && !showGrid) rules.push({ x1: plot.x, x2: plot.x + plot.w, y1: bottom, y2: bottom, opacity: 0.9 * away })
 
+    // Faute de place, seules les données allumées ont leur valeur ; deux voisines ne se superposent pas.
+    const spans: { i: number; left: number; right: number; y: number }[] = []
+    const room = (i: number, left: number, right: number, y: number) => {
+      if (fitsAll) return 1
+      const clash = spans.filter(s => s.left < right && s.right > left && Math.abs(s.y - y) < valueSize * 1.3)
+        .reduce((sum, s) => sum + clamp01(heat[s.i] + heat[i] - 1), 0)
+      if (heat[i] > 0) spans.push({ i, left, right, y })
+      return heat[i] * clamp01(1 - clash)
+    }
+
     /** Valeur et nom d'une donnée, une fois sa place connue. */
     const captions = (i: number, x: number, top: number, p: number, slide: number) => {
-      if (showValues && (fitsAll || hot(i))) {
+      if (showValues) {
         // Une valeur large au bord ne doit pas être coupée par le cadre.
         const half = textWidth(formatValue(values[i], unit), grown(i), strongFont) / 2
-        texts.push({
-          key: `value-${i}`, text: curved ? formatValue(values[i], unit) : valueText(i, p), x: Math.max(half, Math.min(W - half, x)), y: top, size: grown(i), anchor: 'middle',
-          opacity: clamp01(p * 1.6) * presence(i), bold: true, font: 'title', index: i,
+        const at = Math.max(half, Math.min(W - half, x))
+        const opacity = room(i, at - half, at + half, top)
+        if (opacity > 0) texts.push({
+          key: `value-${i}`, text: curved ? formatValue(values[i], unit) : valueText(i, p), x: at, y: top, size: grown(i), anchor: 'middle',
+          opacity: clamp01(p * 1.6) * presence(i) * opacity, bold: true, font: 'title', index: i,
         })
       }
       if (!showLabels) return
-      const width = hot(i) ? Math.max(slot * 0.96, slide) : slot * 0.96
+      const width = star(i) ? Math.max(slot * 0.96, slide) : slot * 0.96
       texts.push({
         key: `label-${i}`, text: cut(block.data[i].label, fs, width, bodyFont), x, y: bottom + fs * 1.35, size: fs,
-        anchor: 'middle', opacity: presence(i), soft: !hot(i) || heat < 0.5, font: 'body',
+        anchor: 'middle', opacity: presence(i), soft: heat[i] < 0.5, font: 'body',
       })
     }
 
@@ -181,7 +199,7 @@ export function chartScene(block: ChartBlockData, look: ChartLook, fonts: SceneF
         const p = progress(i)
         const h = Math.max(0, share(v) * plot.h * p)
         const rest: Rect = { x: center(i) - barW / 2, y: bottom - h, w: barW, h }
-        const box = hot(i) ? lerpRect(rest, target, hero) : { ...rest, x: rest.x - W * 0.1 * hero }
+        const box = star(i) ? lerpRect(rest, target, hero) : { ...rest, x: rest.x - W * 0.1 * hero }
         marks.push({ index: i, d: barShape(look.cap, box), box, opacity: presence(i) })
         captions(i, box.x + box.w / 2, box.y - valueSize * 0.4, p, target.w * hero)
       })
@@ -194,12 +212,12 @@ export function chartScene(block: ChartBlockData, look: ChartLook, fonts: SceneF
       scene.curve = {
         line, area: kind === 'area' && count > 1 ? `${line} L ${last[0]} ${bottom} L ${first[0]} ${bottom} Z` : null,
         box: { x: first[0], y: plot.y, w: Math.max(1, last[0] - first[0]), h: bottom - plot.y },
-        opacity: lerp(1, DIM, heat), strokeWidth: Math.max(3, fs * 0.28),
+        opacity: lerp(1, DIM, dim), strokeWidth: Math.max(3, fs * 0.28),
         reveal: drawn < 1 ? { x: first[0], y: 0, w: (last[0] - first[0]) * drawn, h: H } : null,
-        drop: focus >= 0 ? { x: points[focus][0], y1: points[focus][1], y2: bottom, opacity: heat * 0.7 } : null,
+        drops: points.map(([x, y], index) => ({ index, x, y1: y, y2: bottom, opacity: heat[index] * 0.7 * (star(index) ? 1 : away) })).filter(d => d.opacity > 0),
       }
       points.forEach(([x, y], i) => {
-        const r = fs * 0.36 * reached(i) * (hot(i) ? 1 + heat * 0.8 + hero * 0.5 : 1)
+        const r = fs * 0.36 * reached(i) * (1 + heat[i] * 0.8 + (star(i) ? hero * 0.5 : 0))
         const box: Rect = { x: x - r, y: y - r, w: r * 2, h: r * 2 }
         const d = r > 0.1 ? `M ${x - r} ${y} A ${r} ${r} 0 1 1 ${x + r} ${y} A ${r} ${r} 0 1 1 ${x - r} ${y} Z` : ''
         marks.push({ index: i, d, box, opacity: presence(i) })
@@ -225,11 +243,11 @@ export function chartScene(block: ChartBlockData, look: ChartLook, fonts: SceneF
       const p = progress(i)
       const cy = full.y + slot * (i + 0.5)
       const rest: Rect = { x: full.x, y: cy - thick / 2, w: Math.max(0, share(v) * full.w * p), h: thick }
-      const box = hot(i) ? lerpRect(rest, target, hero) : { ...rest, x: rest.x - W * 0.08 * hero }
+      const box = star(i) ? lerpRect(rest, target, hero) : { ...rest, x: rest.x - W * 0.08 * hero }
       const size = grown(i)
       marks.push({ index: i, d: barShape(look.cap, box, true), box, opacity: presence(i) })
       if (showLabels) {
-        texts.push({ key: `label-${i}`, text: labels[i], x: full.x - fs * 0.8, y: cy + fs * 0.36, size: fs * 1.05, anchor: 'end', opacity: presence(i) * away, soft: !hot(i) || heat < 0.5, font: 'body' })
+        texts.push({ key: `label-${i}`, text: labels[i], x: full.x - fs * 0.8, y: cy + fs * 0.36, size: fs * 1.05, anchor: 'end', opacity: presence(i) * away, soft: heat[i] < 0.5, font: 'body' })
       }
       if (showValues) {
         texts.push({ key: `value-${i}`, text: valueText(i, p), x: rest.x + rest.w + fs * 0.6, y: cy + size * 0.35, size, anchor: 'start', opacity: clamp01(p * 1.6) * presence(i) * away, bold: true, font: 'title', index: i })
@@ -258,14 +276,14 @@ export function chartScene(block: ChartBlockData, look: ChartLook, fonts: SceneF
       const [a0, a1] = [(from / total) * sweep, ((from + v) / total) * sweep]
       from += v
       const alone = v === total
-      const out = hot(i) && !alone ? radius * 0.07 * heat : 0
+      const out = alone ? 0 : radius * 0.07 * heat[i]
       const middle = (a0 + a1) / 2
       const [x, y] = [cx + Math.sin(middle) * out, cy - Math.cos(middle) * out]
       marks.push({
         index: i, d: segmentPath(x, y, radius, inner, a0, a1, alone ? 0 : gap, alone ? 0 : corner),
         box: { x: x - radius, y: y - radius, w: radius * 2, h: radius * 2 },
         // Le reste de l'anneau reste visible : sans lui, une part ne dirait plus rien.
-        opacity: hot(i) ? 1 : lerp(1, DIM, heat),
+        opacity: lively(i),
       })
     })
     if (donut && inner > fs) {
@@ -282,7 +300,7 @@ export function chartScene(block: ChartBlockData, look: ChartLook, fonts: SceneF
       const top = room.y + room.h / 2 - (visible * row) / 2
       block.data.slice(0, visible).forEach((d, i) => {
         const y = top + row * (i + 0.5)
-        const opacity = lerp(1, hot(i) ? 1 : 0.65, heat) * away * clamp01(phases.grow * 2)
+        const opacity = lerp(lerp(1, 0.65, dim), 1, heat[i]) * away * clamp01(phases.grow * 2)
         keys.push({ index: i, x: x + rowSize * 0.35, y, r: rowSize * 0.35, opacity })
         texts.push({ key: `label-${i}`, text: cut(d.label, rowSize, legendW - fs * 5.6, bodyFont), x: x + rowSize * 1.2, y: y + rowSize * 0.35, size: rowSize, anchor: 'start', opacity, font: 'body' })
         if (showValues) texts.push({ key: `value-${i}`, text: shares[i], x: W - pad, y: y + rowSize * 0.35, size: rowSize, anchor: 'end', opacity, bold: true, font: 'title', index: i })
@@ -291,7 +309,7 @@ export function chartScene(block: ChartBlockData, look: ChartLook, fonts: SceneF
     stage = { ...stage, width: W * 0.5 }
   }
 
-  const big = hero > 0 ? chartHeadline(block) : null
+  const big = hero > 0 ? chartHeadline(block, on) : null
   if (big) {
     const opacity = clamp01((phases.hero - 0.42) / 0.35)
     const rise = (1 - easeProgress('smooth', clamp01((phases.hero - 0.35) / 0.65))) * H * 0.12

@@ -3,7 +3,7 @@ import { BLOCKS_REGISTRY, getBlockConfig, getBlockProperties, isKnownBlockType }
 import { parseManifestSlides } from '../utils/fileManager'
 import {
   arcPath, barPath, chartSummary, chartTone, easeProgress, formatValue, itemProgress, linePath, niceScale,
-  normalizeChartData, segmentPath, setHighlight,
+  normalizeChartData, segmentPath, toggleHighlight,
 } from '../utils/chart'
 import { executeTool } from '../ai/tools'
 import type { ChartBlockData, Slide } from '../types'
@@ -60,15 +60,18 @@ describe('bloc graphique : ouverture d’un projet', () => {
     expect(old.data[0]).not.toHaveProperty('highlight')
   })
 
-  it('garde les textes et une seule mise en avant, écarte le reste', () => {
+  it('garde les textes et les mises en avant, écarte le reste', () => {
     const block = chart({
       title: 'Ventes', annotation: 12, totalLabel: null,
-      data: [{ id: 1, label: 'a', value: 1, highlight: 'oui' }, { id: 2, label: 'b', value: 2, highlight: true }, { id: 3, label: 'c', value: 3, highlight: true }],
+      data: [{ id: 1, label: 'a', value: 1, highlight: 'oui' }, { id: 2, label: 'b', value: 2, highlight: true, rank: 2, note: 'x3' }, { id: 3, label: 'c', value: 3, highlight: true, rank: 'un', note: 4 }],
     })
     expect(block.title).toBe('Ventes')
     expect(block).not.toHaveProperty('annotation')
     expect(block).not.toHaveProperty('totalLabel')
-    expect(block.data.map(d => !!d.highlight)).toEqual([false, true, false])
+    expect(block.data.map(d => !!d.highlight)).toEqual([false, true, true])
+    expect(block.data[1]).toMatchObject({ rank: 2, note: 'x3' })
+    expect(block.data[2]).not.toHaveProperty('rank')
+    expect(block.data[2]).not.toHaveProperty('note')
   })
 })
 
@@ -122,10 +125,11 @@ describe('utilitaires du graphique', () => {
     expect(segmentPath(100, 100, 100, 60, 1, 1, 6, 8)).toBe('')
   })
 
-  it('met en avant une donnée à la fois', () => {
+  it('met des données en avant dans l\'ordre où on les choisit', () => {
     const data = [{ id: 1, label: 'a', value: 1, highlight: true }, { id: 2, label: 'b', value: 2 }]
-    expect(setHighlight(data, 2).map(d => !!d.highlight)).toEqual([false, true])
-    expect(setHighlight(data, null).some(d => d.highlight)).toBe(false)
+    const both = toggleHighlight(data, 2)
+    expect(both.map(d => d.rank)).toEqual([1, 2])
+    expect(toggleHighlight(both, 1)).toEqual([{ id: 1, label: 'a', value: 1 }, { id: 2, label: 'b', value: 2, highlight: true, rank: 1 }])
   })
 
   it('ne pose de lueur que sur fond sombre', () => {
@@ -170,7 +174,8 @@ describe('assistant : bloc graphique', () => {
     const block = out.slides[0].blocks[0] as ChartBlockData
     expect(block).toMatchObject({ title: 'Ventes', annotation: '+90 % au T4' })
     expect(block.data.map(d => !!d.highlight)).toEqual([false, true])
-    expect(add([{ label: 'a', value: 1, highlight: true }, { label: 'b', value: 1, highlight: true }]).isError).toBe(true)
+    expect(add([{ label: 'a', value: 1, highlight: true }, { label: 'b', value: 1, highlight: true, note: 'x2', rank: 1 }]).isError).toBeFalsy()
+    expect(add([{ label: 'a', value: 1, highlight: true, note: 3 }]).isError).toBe(true)
     expect(add([{ label: 'a', value: 1, highlight: 'oui' }]).isError).toBe(true)
   })
 

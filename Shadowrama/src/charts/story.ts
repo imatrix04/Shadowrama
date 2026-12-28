@@ -1,63 +1,113 @@
 import type { BlockData, ChartBlockData } from '../types'
-import { clamp01, formatValue, highlightIndex, safeValue } from '../utils/chart'
+import { clamp01, focusOrder, formatValue, highlighted, noteOf, safeValue } from '../utils/chart'
 
 /**
- * Récit d'un graphique en trois temps : les données apparaissent, l'une d'elles
- * est mise en avant, puis son chiffre géant prend la scène.
+ * Récit d'un graphique : les données apparaissent, puis chaque donnée mise en
+ * avant s'allume, prend toute la scène avec son chiffre géant, et laisse la vue
+ * reculer vers la suivante. S'il y en a plusieurs, elles finissent réunies.
  *
- * Tout est pur ici. Le rendu ne dépend que des trois avancements de `Phases` ;
- * passer d'un temps à l'autre, dans un sens ou dans l'autre, revient à les
- * rapprocher de leur cible.
+ * Tout est pur ici. Le rendu ne dépend que des avancements de `Phases` ; passer
+ * d'un temps à l'autre, dans un sens ou dans l'autre, revient à les rapprocher
+ * de leur cible.
  */
 export interface Phases {
   /** Apparition des données. */
   grow: number
-  /** Mise en avant d'une donnée. */
-  focus: number
-  /** Chiffre géant. */
+  /** Mise en avant de chaque donnée, par identifiant ; absente = 0. */
+  heat: Record<number, number>
+  /** Zoom sur la donnée `on`, avec son chiffre géant. */
   hero: number
+  on: number | null
 }
 
-/** 0 : données ; 1 : mise en avant ; 2 : chiffre géant. */
-export type Stage = 0 | 1 | 2
-export const LAST_STAGE: Stage = 2
+/** Un temps du récit : les données allumées, et celle sur laquelle on zoome. */
+export interface Beat {
+  lit: number[]
+  hero: number | null
+}
+
+/** Dernière étape, quel que soit le graphique. */
+export const LAST_STEP = Infinity
 
 const FOCUS_SECONDS = 0.8
 const HERO_SECONDS = 1.3
-/** Enchaînement automatique : temps laissé pour lire, une fois les données en place. */
-const AUTO_FOCUS_AT = 0.8
-const AUTO_HERO_AT = 3
+/** En reculant, la donnée suivante commence à s'allumer avant la fin du recul. */
+const HANDOVER = 0.45
+/** Enchaînement automatique : temps laissé pour lire chaque étape. */
+const READ_DATA = 0.8
+const READ_FOCUS = 2.2
+const READ_HERO = 4
 
-export const NOT_STARTED: Phases = { grow: 0, focus: 0, hero: 0 }
-export const phasesAt = (stage: Stage): Phases => ({ grow: 1, focus: stage >= 1 ? 1 : 0, hero: stage >= 2 ? 1 : 0 })
-export const isAt = (p: Phases, stage: Stage) => {
-  const goal = phasesAt(stage)
-  return p.grow === goal.grow && p.focus === goal.focus && p.hero === goal.hero
+export const NOT_STARTED: Phases = { grow: 0, heat: {}, hero: 0, on: null }
+
+/** Vue d'ensemble : toutes les données mises en avant sont allumées. */
+export const overview = (block: Pick<ChartBlockData, 'data'>): Beat =>
+  ({ lit: focusOrder(block.data).map(i => block.data[i].id), hero: null })
+
+/** Tous les temps du récit, dans l'ordre. */
+export function storyBeats(block: Pick<ChartBlockData, 'data'>): Beat[] {
+  const all = overview(block)
+  return [
+    { lit: [], hero: null },
+    ...all.lit.flatMap(id => [{ lit: [id], hero: null }, { lit: [id], hero: id }]),
+    ...(all.lit.length > 1 ? [all] : []),
+  ]
+}
+
+export const phasesAt = ({ lit, hero }: Beat): Phases =>
+  ({ grow: 1, heat: Object.fromEntries(lit.map(id => [id, 1])), hero: hero === null ? 0 : 1, on: hero })
+
+export function isAt(p: Phases, { lit, hero }: Beat): boolean {
+  return p.grow === 1 && p.hero === (hero === null ? 0 : 1) && (hero === null || p.on === hero)
+    && lit.every(id => p.heat[id] === 1) && Object.keys(p.heat).every(id => lit.includes(Number(id)))
 }
 
 const toward = (value: number, goal: number, step: number) =>
   value < goal ? Math.min(goal, value + step) : Math.max(goal, value - step)
 
-/** Avance d'une image vers l'étape voulue. La mise en avant attend que les données soient presque en place. */
-export function advance(p: Phases, stage: Stage, dt: number, growSeconds: number): Phases {
-  const goal = phasesAt(stage)
+/** Avance d'une image vers le temps voulu. La mise en avant attend que les données soient presque en place. */
+export function advance(p: Phases, beat: Beat, dt: number, growSeconds: number): Phases {
   const grow = toward(p.grow, 1, dt / Math.max(0.05, growSeconds))
-  return {
-    grow,
-    focus: grow < 0.8 ? p.focus : toward(p.focus, goal.focus, dt / FOCUS_SECONDS),
-    hero: grow < 1 ? p.hero : toward(p.hero, goal.hero, dt / HERO_SECONDS),
+  let { heat, hero, on } = p
+  // Zoomé sur une autre donnée : on recule d'abord, sans jamais sauter de l'une à l'autre.
+  const leaving = hero > 0 && on !== beat.hero
+  if (leaving) hero = toward(hero, 0, dt / HERO_SECONDS)
+  if (hero === 0) on = beat.hero
+
+  if (grow >= 0.8 && !(leaving && hero > HANDOVER)) {
+    const step = dt / FOCUS_SECONDS
+    const ids = new Set([...Object.keys(heat).map(Number), ...beat.lit])
+    heat = Object.fromEntries([...ids]
+      .map(id => [id, toward(p.heat[id] ?? 0, beat.lit.includes(id) ? 1 : 0, step)] as const)
+      .filter(([id, value]) => value > 0 || beat.lit.includes(id)))
   }
+  if (!leaving && on !== null && grow === 1) hero = toward(hero, 1, dt / HERO_SECONDS)
+  return { grow, heat, hero, on }
 }
 
-/** Étape de l'enchaînement automatique, `seconds` après l'arrivée des données. */
-export const autoStage = (seconds: number): Stage => (seconds < AUTO_FOCUS_AT ? 0 : seconds < AUTO_HERO_AT ? 1 : 2)
+const readingTime = (beat: Beat) => (beat.hero !== null ? READ_HERO : beat.lit.length ? READ_FOCUS : READ_DATA)
 
-/** Le graphique a-t-il une histoire à dérouler au clic ? */
-export function clickSteps(block: BlockData): number {
-  if (block.type !== 'chart' || !block.look || block.look === 'classic') return 0
-  if ((block.story ?? 'click') !== 'click' || !Array.isArray(block.data)) return 0
-  const focus = highlightIndex(block.data)
-  return focus >= 0 && safeValue(block.data[focus].value) > 0 ? LAST_STAGE : 0
+/** Étape de l'enchaînement automatique, `seconds` après l'arrivée des données. */
+export function autoStep(beats: Beat[], seconds: number): number {
+  let end = 0
+  for (let i = 0; i < beats.length - 1; i++) {
+    end += readingTime(beats[i])
+    if (seconds < end) return i
+  }
+  return beats.length - 1
+}
+
+const tellable = (block: BlockData): block is ChartBlockData =>
+  block.type === 'chart' && !!block.look && block.look !== 'classic' && Array.isArray(block.data) && focusOrder(block.data).length > 0
+
+/** Nombre de clics qu'il faut pour dérouler un bloc ; 0 s'il n'a rien à raconter. */
+export const clickSteps = (block: BlockData): number =>
+  (tellable(block) && (block.story ?? 'click') === 'click' ? storyBeats(block).length - 1 : 0)
+
+/** Durée du plus long récit d'une diapositive en diaporama automatique. */
+export function storySeconds(blocks: BlockData[]): number {
+  return Math.max(0, ...blocks.filter(tellable).filter(b => b.story !== 'none').map(b =>
+    (b.animated === false ? 0 : (b.animDelay ?? 0.3) + (b.animSeconds ?? 1.2)) + storyBeats(b).reduce((sum, beat) => sum + readingTime(beat), 0)))
 }
 
 /** Graphiques d'une diapositive dans l'ordre où ils se racontent : de haut en bas, puis de gauche à droite. */
@@ -67,10 +117,10 @@ const inOrder = (blocks: BlockData[]) => blocks.filter(b => clickSteps(b) > 0).s
 export const slideSteps = (blocks: BlockData[]) => blocks.reduce((sum, b) => sum + clickSteps(b), 0)
 
 /** Étape de chaque graphique après `step` clics : ils se racontent l'un après l'autre. */
-export function stagesAt(blocks: BlockData[], step: number): Map<number, Stage> {
+export function stagesAt(blocks: BlockData[], step: number): Map<number, number> {
   let left = Math.max(0, step)
   return new Map(inOrder(blocks).map(block => {
-    const stage = Math.min(clickSteps(block), left) as Stage
+    const stage = Math.min(clickSteps(block), left)
     left -= stage
     return [block.id, stage]
   }))
@@ -103,14 +153,13 @@ function headline(prefix: string, value: number, decimals: number, suffix: strin
 }
 
 /**
- * Chiffre géant du dernier temps. Celui de l'annotation s'il y en a un ; sinon
+ * Chiffre géant d'une donnée, la première mise en avant par défaut. Celui de son message s'il y en a un ; sinon
  * il est calculé : part du total (camembert, anneau) ou évolution depuis la
  * donnée précédente. À défaut, la valeur elle-même.
  */
-export function chartHeadline(block: ChartBlockData): Headline | null {
-  const i = highlightIndex(block.data)
-  if (i < 0) return null
-  const annotation = block.annotation?.trim() ?? ''
+export function chartHeadline(block: ChartBlockData, i = highlighted(block.data)[0] ?? -1): Headline | null {
+  if (!block.data[i]) return null
+  const annotation = noteOf(block, i)
   const parsed = LEADING_NUMBER.exec(annotation)
   if (parsed) {
     const [, sign, digits, unit = '', caption] = parsed

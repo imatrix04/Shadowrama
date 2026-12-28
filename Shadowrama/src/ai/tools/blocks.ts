@@ -1,5 +1,6 @@
 import { BLOCKS_CONFIG, getBlockConfig } from '../../blocks'
 import type { BlockData } from '../../types'
+import { highlighted } from '../../utils/chart'
 import { nextId } from '../../utils/ids'
 import { MAX_TABLE_COLS, MAX_TABLE_ROWS } from '../../utils/table'
 import { creamInkFor, readableTextColor } from '../../utils/textContrast'
@@ -17,8 +18,8 @@ export const blockTools: ToolFamily = {
       name: 'add_block',
       description:
         'Ajoute un bloc (texte, titre, forme, image, vidéo, graphique, ou carrousel / page web en mode Ultra) sur une diapositive. '
-        + 'GRAPHIQUE : `props.chartKind` (column, bar, line, area, pie, donut) et `props.data` = liste de { label, value, color?, highlight? } ; '
-        + '`highlight: true` sur UNE donnée la garde en couleur et grise les autres ; `title` et `annotation` (« +90 % au T4 ») sont affichés dans le bloc ; '
+        + 'GRAPHIQUE : `props.chartKind` (column, bar, line, area, pie, donut) et `props.data` = liste de { label, value, color?, highlight?, rank?, note? } ; '
+        + '`highlight: true` sur une ou plusieurs données les garde en couleur et grise les autres, `note` est le message de chacune, `rank` (1, 2…) leur ordre de présentation ; `title` et `annotation` (« +90 % au T4 ») sont affichés dans le bloc ; '
         + '`look: theme` suit le thème, `story` (click, auto, none) règle les étapes en présentation ; '
         + "il s'anime à l'apparition (animated, animSeconds, cascade). "
         + `TABLEAU : \`props.cells\` = liste de lignes, chacune une liste de cellules (la première ligne est l'en-tête), `
@@ -131,6 +132,11 @@ export const blockTools: ToolFamily = {
       // Les champs « fichier » (src, items) sont refusés par validateProps : seul set_block_media les pose.
       const changes = validateProps(block.type, input.props)
       if (Object.keys(changes).length === 0) fail('Aucune propriété à modifier.')
+      // Le message d'une donnée l'emporte sur celui du graphique : une nouvelle annotation le remplace.
+      if (block.type === 'chart' && 'annotation' in changes && !('data' in changes)) {
+        const first = highlighted(block.data)[0]
+        Object.assign(changes, { data: block.data.map((d, k) => { const rest = { ...d }; if (k === first) delete rest.note; return rest }) })
+      }
       const next = replaceSlide(slides, i, {
         ...slide,
         blocks: slide.blocks.map(b => (b.id === block.id ? ({ ...b, ...changes } as BlockData) : b)),

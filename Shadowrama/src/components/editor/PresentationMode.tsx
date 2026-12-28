@@ -13,7 +13,7 @@ import { matchBlocks } from '../../ultra/morph'
 import type { MorphPair } from '../../ultra/morph'
 import { resolveTheme } from '../../design/themes'
 import { SlideThemeContext, themeOfSlide } from '../../charts/slideTheme'
-import { slideSteps, stagesAt } from '../../charts/story'
+import { slideSteps, stagesAt, storySeconds } from '../../charts/story'
 import { leaveEmphasis, resumeEmphasis, runEmphasis } from '../../ultra/emphasis'
 import { getSlideBackgroundStyle, getSlideLiving, getSlideParticles } from '../../ultra/slideBackground'
 import floatStyles from './BlockFloat.module.css'
@@ -374,7 +374,8 @@ export default function PresentationMode({ slides, numbering, onClose, ultra, au
     if (!auto || transitioning || slides.length < 2) return
     const timer = setTimeout(() => {
       goTo(current + 1 < slides.length ? current + 1 : 0)
-    }, slideDuration(slides[current]) * 1000)
+      // Un graphique qui se raconte n'est pas coupé avant la fin.
+    }, Math.max(slideDuration(slides[current]), storySeconds(slides[current].blocks)) * 1000)
     return () => clearTimeout(timer)
   }, [auto, transitioning, current, slides, goTo])
 

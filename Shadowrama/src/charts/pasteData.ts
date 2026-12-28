@@ -1,5 +1,5 @@
 import type { ChartDatum } from '../types'
-import { MAX_CHART_DATA, highlightIndex, safeValue, setHighlight } from '../utils/chart'
+import { MAX_CHART_DATA, highlighted, safeValue, setHighlights } from '../utils/chart'
 
 /** Nombre écrit par un humain, avec l'unité qui le suit ou le précède (« 1 234,5 k€ », « 32 % »). */
 export interface Amount {
@@ -106,11 +106,15 @@ export function parseTable(text: string): PastedTable | null {
  */
 export function applyPaste(data: ChartDatum[], { rows }: PastedTable, at: number, makeId: () => number): ChartDatum[] {
   if (rows.length > 1 && rows[0].label !== undefined) {
-    const wanted = data[highlightIndex(data)]?.label
+    const stars = highlighted(data).map(i => data[i]).filter(d => d.label)
     const next: ChartDatum[] = rows.slice(0, MAX_CHART_DATA).map(r => ({ id: makeId(), label: r.label ?? '', value: r.value }))
-    // La mise en avant suit son nom ; à défaut, la plus grande valeur.
-    const kept = next.find(d => wanted && d.label === wanted) ?? next.reduce((a, b) => (b.value > a.value ? b : a))
-    return setHighlight(next, kept.id)
+    // Les mises en avant suivent leur nom, avec leur message ; à défaut, la plus grande valeur.
+    const kept = stars.flatMap(star => {
+      const match = next.find(d => d.label === star.label)
+      if (match && star.note) match.note = star.note
+      return match ? [match.id] : []
+    })
+    return setHighlights(next, kept.length ? kept : [next.reduce((a, b) => (b.value > a.value ? b : a)).id])
   }
   const next = [...data]
   rows.forEach((r, i) => {

@@ -3,7 +3,7 @@ import { fontStack } from '../utils/fonts'
 import type { BlockComponentProps, ChartBlockData } from '../types'
 import {
   DEFAULT_CHART_INK, barPath, chartSummary, chartTone, clamp01, datumColor, easeProgress, formatValue,
-  highlightIndex, itemProgress, linePath, niceScale, safeValue, segmentPath,
+  highlighted, itemProgress, linePath, niceScale, noteOf, safeValue, segmentPath,
 } from '../utils/chart'
 
 /**
@@ -79,8 +79,9 @@ function wrap(text: string, maxChars: number, maxLines: number): string[] {
 
 /** Aspect de chaque donnée une fois la mise en avant et le fond pris en compte. */
 interface Look {
-  /** Position de la donnée mise en avant, ou -1. */
+  /** Position de la première donnée mise en avant, ou -1. */
   focus: number
+  lit: (i: number) => boolean
   color: (i: number) => string
   /** Couleur de la courbe ou de l'aire, qui n'appartient à aucune donnée. */
   line: string
@@ -92,10 +93,12 @@ interface Look {
 
 function lookOf(block: ChartBlockData, fs: number): Look {
   const { muted, glow } = chartTone(block)
-  const focus = highlightIndex(block.data)
-  const dimmed = (i: number) => focus >= 0 && i !== focus
+  const lit = highlighted(block.data)
+  const focus = lit[0] ?? -1
+  const dimmed = (i: number) => focus >= 0 && !lit.includes(i)
   return {
     focus,
+    lit: i => lit.includes(i),
     dimmed,
     color: i => (dimmed(i) ? muted : datumColor(block, block.data[i], i)),
     line: focus >= 0 ? muted : datumColor(block, block.data[0], 0),
@@ -166,7 +169,7 @@ function VerticalChart({ block, width, height, fs, ink, t, look, uid }: DrawProp
   const showLabels = block.showLabels !== false
   const showValues = block.showValues !== false
   const cascade = !!block.cascade
-  const annotation = look.focus >= 0 ? block.annotation?.trim() : ''
+  const annotation = look.focus >= 0 ? noteOf(block, look.focus) : ''
 
   const axisWidth = showGrid ? formatValue(scale.max, unit).length * fs * CHAR_WIDTH + 10 : 0
   const padL = 12 + axisWidth
@@ -228,7 +231,7 @@ function VerticalChart({ block, width, height, fs, ink, t, look, uid }: DrawProp
             {showValues && (
               <text
                 x={centerX(i)} y={base - h - fs * 0.4} textAnchor="middle" fontSize={fs}
-                fontWeight={i === look.focus ? 800 : 600} fill={ink}
+                fontWeight={look.lit(i) ? 800 : 600} fill={ink}
                 fillOpacity={clamp01(progress(i) * 1.5) * (look.dimmed(i) ? DIMMED_TEXT : 1)}
               >
                 {formatValue(v * clamp01(progress(i)), unit)}
@@ -262,7 +265,7 @@ function VerticalChart({ block, width, height, fs, ink, t, look, uid }: DrawProp
           {points.map(([x, y], i) => {
             const color = look.color(i)
             const r = Math.max(3, fs * 0.3) * reached(i)
-            const focused = i === look.focus
+            const focused = look.lit(i)
             return (
               <g key={block.data[i].id}>
                 {focused && <circle cx={x} cy={y} r={r * 2.4} fill={color} fillOpacity={0.25} />}
@@ -296,7 +299,7 @@ function VerticalChart({ block, width, height, fs, ink, t, look, uid }: DrawProp
       {showLabels && values.map((_, i) => (
         <text
           key={block.data[i].id} x={centerX(i)} y={base + fs * 1.4} textAnchor="middle" fontSize={fs * 0.9}
-          fontWeight={i === look.focus ? 700 : undefined} fill={ink} fillOpacity={look.dimmed(i) ? DIMMED_TEXT : 1}
+          fontWeight={look.lit(i) ? 700 : undefined} fill={ink} fillOpacity={look.dimmed(i) ? DIMMED_TEXT : 1}
         >
           {truncate(block.data[i].label, maxChars)}
         </text>
@@ -358,14 +361,14 @@ function HorizontalChart({ block, width, height, fs, ink, t, look, uid }: DrawPr
             {showLabels && (
               <text
                 x={padL - 10} y={cy + fs * 0.35} textAnchor="end" fontSize={fs * 0.95}
-                fontWeight={i === look.focus ? 700 : undefined} fill={ink} fillOpacity={textOpacity}
+                fontWeight={look.lit(i) ? 700 : undefined} fill={ink} fillOpacity={textOpacity}
               >
                 {truncate(block.data[i].label, maxChars)}
               </text>
             )}
             {showValues && (
               <text
-                x={padL + w + 8} y={cy + fs * 0.35} fontSize={fs} fontWeight={i === look.focus ? 800 : 600}
+                x={padL + w + 8} y={cy + fs * 0.35} fontSize={fs} fontWeight={look.lit(i) ? 800 : 600}
                 fill={ink} fillOpacity={clamp01(p * 1.5) * textOpacity}
               >
                 {formatValue(v * clamp01(p), unit)}
@@ -444,7 +447,7 @@ function RadialChart({ block, width, height, fs, ink, t, look }: DrawProps) {
             <circle cx={legendX + fs * 0.4} cy={y} r={fs * 0.4} fill={look.color(i)} />
             <text
               x={legendX + fs * 1.2} y={y + fs * 0.35} fontSize={fs * 0.95} fill={ink}
-              fontWeight={i === look.focus ? 700 : undefined} fillOpacity={look.dimmed(i) ? DIMMED_TEXT : 1}
+              fontWeight={look.lit(i) ? 700 : undefined} fillOpacity={look.dimmed(i) ? DIMMED_TEXT : 1}
             >
               {truncate(d.label, legendChars - (showValues ? 5 : 0))}
               {showValues && <tspan fillOpacity={look.dimmed(i) ? DIMMED_TEXT : 0.65}>{` ${share} %`}</tspan>}
@@ -483,7 +486,7 @@ export default function ClassicChart({ block, mode, settled }: BlockComponentPro
   const titleSize = fs * 1.35
   const title = wrap(block.title ?? '', Math.floor((width - 28) / (titleSize * TITLE_CHAR_WIDTH)), 2)
   const anchored = hasValues && look.focus >= 0 && !radial && block.chartKind !== 'bar'
-  const note = anchored ? '' : truncate(block.annotation?.trim() ?? '', Math.floor((width - 28 - fs) / (fs * CHAR_WIDTH)))
+  const note = anchored ? '' : truncate(look.focus >= 0 ? noteOf(chart, look.focus) : block.annotation?.trim() ?? '', Math.floor((width - 28 - fs) / (fs * CHAR_WIDTH)))
   const titleHeight = title.length * titleSize * 1.25
   const headerHeight = title.length || note ? 8 + titleHeight + (note ? fs * 1.6 : 0) + 4 : 0
   const noteY = 8 + titleHeight + fs * 1.1
