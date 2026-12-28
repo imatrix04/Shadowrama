@@ -114,8 +114,9 @@ export default function Settings() {
               <p className={styles.sectionHint}>Disponible dans l'application de bureau.</p>
             ) : ai.settings ? (
               <AISetup
-                key={ai.settings.provider}
+                key={`${ai.settings.provider}-${features.mistral}`}
                 settings={ai.settings}
+                mistral={features.mistral}
                 error={ai.error}
                 onSave={ai.save}
                 onSetKey={ai.setKey}
@@ -161,6 +162,22 @@ export default function Settings() {
                   checked={features.chart}
                   onChange={checked => setFeature('chart', checked)}
                   label="Bloc Graphique"
+                />
+              </div>
+            </SettingRow>
+            <SettingRow
+              title="Assistant Mistral"
+              badge="Bêta"
+              description="Ajoute Mistral 5 Nano, un modèle économique en préversion, aux fournisseurs de l'assistant IA."
+            >
+              <div className={styles.featureControl}>
+                <span className={`${styles.featureState} ${features.mistral ? styles.featureStateOn : ''}`}>
+                  {features.mistral ? 'Activé' : 'Désactivé'}
+                </span>
+                <Switch
+                  checked={features.mistral}
+                  onChange={checked => setFeature('mistral', checked)}
+                  label="Assistant Mistral"
                 />
               </div>
             </SettingRow>

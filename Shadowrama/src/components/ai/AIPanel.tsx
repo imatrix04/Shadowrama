@@ -64,6 +64,8 @@ interface Props {
   onStop: () => void
   onClear: () => void
   onClose: () => void
+  /** Fonctionnalité bêta « Assistant Mistral » déverrouillée. */
+  mistral: boolean
   /** Panneau déployé : sert à replacer la liste en bas à chaque ouverture. */
   open: boolean
 }
@@ -78,7 +80,7 @@ const SUGGESTIONS = [
 const formatTokens = (n: number) => n.toLocaleString('fr-FR')
 
 export default function AIPanel({
-  items, running, usage, attachments, attachError, draft, onDraftChange, level, ultra, onLevelChange, themeLabel, onShowThemes, onAttach, onRemoveAttachment, onSend, onStop, onClear, onClose, open }: Props) {
+  items, running, usage, attachments, attachError, draft, onDraftChange, level, ultra, onLevelChange, themeLabel, onShowThemes, onAttach, onRemoveAttachment, onSend, onStop, onClear, onClose, mistral, open }: Props) {
   const { available, settings, error, save, setKey, clearKey } = useAISettings()
   const [editingSetup, setEditingSetup] = useState(false)
   const setDraft = onDraftChange
@@ -94,7 +96,7 @@ export default function AIPanel({
     : undefined
 
   const provider = settings?.provider
-  const ready = !!settings && !!provider && settings.hasKey[provider] && settings.consent[provider]
+  const ready = !!settings && !!provider && (provider !== 'mistral' || mistral) && settings.hasKey[provider] && settings.consent[provider]
 
   // Garde le dernier message visible, y compris à l'ouverture du panneau et au
   // chargement des réglages (la liste n'existe qu'une fois `ready`). Layout
@@ -129,6 +131,7 @@ export default function AIPanel({
             Connectez votre propre compte d'IA pour que l'assistant puisse créer et modifier vos diapositives.
           </p>
           <AISetup
+            mistral={mistral}
             settings={settings}
             error={error}
             onSave={save}
@@ -280,7 +283,7 @@ export default function AIPanel({
                 </button>
               )
             })()}
-            {settings && (
+            {settings && provider !== 'mistral' && (
               <span className={styles.effort} data-tip-up title={`Puissance de réflexion — ${EFFORT_LEVELS.find(l => l.value === settings.effort)?.hint ?? ''}`}>
                 <Select
                   compact

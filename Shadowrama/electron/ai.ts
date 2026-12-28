@@ -2,6 +2,8 @@ import { app, ipcMain, safeStorage } from 'electron'
 import type { BrowserWindow } from 'electron'
 import { join } from 'path'
 import { promises as fs } from 'fs'
+import { assistantContent, readContent } from './mistral'
+import type { ThinkingBlock } from './mistral'
 
 /**
  * Assistant IA — côté processus principal.
@@ -20,7 +22,7 @@ import { promises as fs } from 'fs'
  * partent les données (pas de redirection possible vers un autre serveur).
  */
 
-export type Provider = 'anthropic' | 'openai' | 'meta'
+export type Provider = 'anthropic' | 'openai' | 'meta' | 'mistral'
 
 type ContentBlock =
   | { type: 'text'; text: string }
@@ -89,12 +91,13 @@ export interface PublicSettings {
   secureStorage: boolean
 }
 
-const PROVIDERS: Provider[] = ['anthropic', 'openai', 'meta']
+const PROVIDERS: Provider[] = ['anthropic', 'openai', 'meta', 'mistral']
 
 const DEFAULT_MODELS: Record<Provider, string> = {
   anthropic: 'claude-sonnet-5-6',
   openai: 'gpt-4.1',
   meta: 'muse-spark-1.3',
+  mistral: 'mistral-5-nano',
 }
 
 // La réflexion du modèle compte dans cette limite : trop basse, elle coupe la réponse.
@@ -119,7 +122,7 @@ function defaults(): StoredSettings {
     models: { ...DEFAULT_MODELS },
     effort: DEFAULT_EFFORT,
     webSearch: false,
-    consent: { anthropic: false, openai: false, meta: false },
+    consent: { anthropic: false, openai: false, meta: false, mistral: false },
     keys: {},
   }
 }
@@ -164,7 +167,10 @@ function toPublic(settings: StoredSettings): PublicSettings {
     effort: settings.effort,
     webSearch: settings.webSearch,
     consent: settings.consent,
-    hasKey: { anthropic: !!settings.keys.anthropic, openai: !!settings.keys.openai, meta: !!settings.keys.meta },
+    hasKey: {
+      anthropic: !!settings.keys.anthropic, openai: !!settings.keys.openai,
+      meta: !!settings.keys.meta, mistral: !!settings.keys.mistral,
+    },
     secureStorage: secureStorageAvailable(),
   }
 }
@@ -183,7 +189,9 @@ function decryptKey(settings: StoredSettings, provider: Provider): string | null
 // ── Appels aux fournisseurs ────────────────────────────────────────────────
 
 function httpError(status: number, body: unknown): string {
-  const detail = (body as { error?: { message?: unknown } } | null)?.error?.message
+  const b = body as { error?: { message?: unknown }; message?: unknown } | null
+  // Mistral met le message à la racine.
+  const detail = b?.error?.message ?? b?.message
   const text = typeof detail === 'string' ? detail.slice(0, 300) : ''
   if (status === 401 || status === 403) return `Clé API refusée par le fournisseur. Vérifiez-la dans les paramètres de l'assistant.${text ? ` (${text})` : ''}`
   if (status === 404) return `Modèle introuvable ou inaccessible avec cette clé.${text ? ` (${text})` : ''}`
@@ -235,16 +243,34 @@ function openAiEffort(model: string, effort: Effort): Record<string, unknown> {
 }
 
 /**
- * API « chat completions » : OpenAI et Meta (Muse) parlent le même format. Seuls
- * changent l'adresse et le réglage de la réflexion.
+ * API « chat completions » : OpenAI, Meta (Muse) et Mistral parlent presque le
+ * même format. Changent l'adresse et quelques paramètres.
  */
+const OPENAI_PARAMS = {
+  max_completion_tokens: MAX_OUTPUT_TOKENS,
+  // Sans cette option, le flux ne dit jamais combien de tokens ont été consommés.
+  stream_options: { include_usage: true },
+}
+
 const CHAT_APIS: Record<Exclude<Provider, 'anthropic'>, {
   url: string
-  effort: (model: string, effort: Effort) => Record<string, unknown>
+  params: (model: string, effort: Effort) => Record<string, unknown>
 }> = {
-  openai: { url: 'https://api.openai.com/v1/chat/completions', effort: openAiEffort },
+  openai: {
+    url: 'https://api.openai.com/v1/chat/completions',
+    params: (model, effort) => ({ ...OPENAI_PARAMS, ...openAiEffort(model, effort) }),
+  },
   // Tous les modèles Muse raisonnent et acceptent nos quatre niveaux tels quels.
-  meta: { url: 'https://api.meta.ai/v1/chat/completions', effort: (_model, effort) => ({ reasoning_effort: effort }) },
+  meta: {
+    url: 'https://api.meta.ai/v1/chat/completions',
+    params: (_model, effort) => ({ ...OPENAI_PARAMS, reasoning_effort: effort }),
+  },
+  // Pas de `reasoning_effort` : la documentation ne dit pas que Mistral 5 Nano
+  // l'accepte. La clé de cache rapproche les requêtes au même début (outils, consignes).
+  mistral: {
+    url: 'https://api.mistral.ai/v1/chat/completions',
+    params: () => ({ max_tokens: MAX_OUTPUT_TOKENS, prompt_cache_key: 'shadowrama-assistant' }),
+  },
 }
 
 // ── Flux (streaming) ─────────────────────────────────────────────────────────
@@ -426,7 +452,7 @@ function toOpenAiMessages(system: string, messages: WireMessage[]): unknown[] {
       const calls = message.content.filter(b => b.type === 'tool_use') as Extract<ContentBlock, { type: 'tool_use' }>[]
       out.push({
         role: 'assistant',
-        content: text || null,
+        content: assistantContent(message.content, text),
         ...(calls.length > 0 && {
           tool_calls: calls.map(c => ({
             id: c.id, type: 'function',
@@ -458,11 +484,8 @@ async function callChatCompletions(
     headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
     body: JSON.stringify({
       model,
-      max_completion_tokens: MAX_OUTPUT_TOKENS,
       stream: true,
-      // Sans cette option, le flux ne dit jamais combien de tokens ont été consommés.
-      stream_options: { include_usage: true },
-      ...api.effort(model, effort),
+      ...api.params(model, effort),
       messages: toOpenAiMessages(req.system, req.messages),
       tools: req.tools.map(t => ({
         type: 'function',
@@ -477,6 +500,7 @@ async function callChatCompletions(
   }
 
   let text = ''
+  const thinking: ThinkingBlock = { type: 'thinking', thinking: [] }
   const calls = new Map<number, { id: string; name: string; args: string }>()
   let finish: string | undefined
   let promptTokens = 0
@@ -497,9 +521,10 @@ async function callChatCompletions(
 
     const choice = asRec(Array.isArray(event.choices) ? event.choices[0] : undefined)
     const delta = asRec(choice.delta)
-    if (typeof delta.content === 'string' && delta.content) {
-      text += delta.content
-      hooks.onText(delta.content)
+    const piece = readContent(delta.content, thinking)
+    if (piece) {
+      text += piece
+      hooks.onText(piece)
     }
     for (const raw of Array.isArray(delta.tool_calls) ? delta.tool_calls : []) {
       const c = asRec(raw)
@@ -510,6 +535,8 @@ async function callChatCompletions(
       if (typeof c.id === 'string' && c.id) entry.id = c.id
       if (typeof fn.name === 'string' && fn.name) entry.name = fn.name
       if (typeof fn.arguments === 'string') entry.args += fn.arguments
+      // Mistral peut aussi livrer les arguments déjà décodés.
+      else if (fn.arguments && typeof fn.arguments === 'object') entry.args = JSON.stringify(fn.arguments)
       calls.set(index, entry)
       if (!hadName && entry.name) hooks.onTool(entry.name)
     }
@@ -519,6 +546,8 @@ async function callChatCompletions(
   if (streamError) return { ok: false, error: `Le fournisseur a interrompu la réponse : ${streamError}` }
 
   const content: ContentBlock[] = []
+  // À renvoyer au tour suivant de la boucle d'outils.
+  if (thinking.thinking.length > 0) content.push({ ...thinking })
   if (text) content.push({ type: 'text', text })
   for (const [, call] of [...calls.entries()].sort((a, b) => a[0] - b[0])) {
     if (!call.id || !call.name) continue
@@ -530,7 +559,7 @@ async function callChatCompletions(
     }
     content.push({ type: 'tool_use', id: call.id, name: call.name, input })
   }
-  const stopReason = finish === 'tool_calls' ? 'tool_use' : finish === 'length' ? 'max_tokens' : 'end'
+  const stopReason = finish === 'tool_calls' ? 'tool_use' : finish === 'length' || finish === 'model_length' ? 'max_tokens' : 'end'
   // Les tokens en cache sont comptés DANS prompt_tokens : on les en retire.
   const usage: Usage = {
     input: Math.max(0, promptTokens - cached),

@@ -4,7 +4,7 @@ import type { AISettings, Effort, Provider } from '../../ai/types'
 import Select from '../ui/Select'
 import styles from './AISetup.module.css'
 
-const PROVIDERS = Object.keys(PROVIDER_LABELS) as Provider[]
+const ALL_PROVIDERS = Object.keys(PROVIDER_LABELS) as Provider[]
 
 const CUSTOM = '__custom__'
 
@@ -13,10 +13,13 @@ const MODEL_SUGGESTIONS: Record<Provider, string[]> = {
   anthropic: ['claude-sonnet-5-6', 'claude-opus-5-6', 'claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5'],
   openai: ['gpt-4.1', 'gpt-4.1-mini', 'gpt-4o'],
   meta: ['muse-spark-1.3', 'muse-wonder-1.0', 'muse-ember-1.1', 'muse-spark-1.2'],
+  mistral: ['mistral-5-nano'],
 }
 
 interface Props {
   settings: AISettings
+  /** Fonctionnalité bêta déverrouillée : sinon Mistral n'est pas proposé. */
+  mistral: boolean
   error: string | null
   onSave: (patch: { provider?: string; model?: string; consent?: boolean; effort?: string; webSearch?: boolean }) => Promise<boolean>
   onSetKey: (provider: string, key: string) => Promise<boolean>
@@ -30,13 +33,16 @@ interface Props {
  * consentement à l'envoi des données. Sans case cochée, rien n'est enregistré
  * et l'assistant reste inutilisable — le processus principal le vérifie aussi.
  */
-export default function AISetup({ settings, error, onSave, onSetKey, onClearKey, onDone }: Props) {
-  const [provider, setProvider] = useState<Provider>(settings.provider)
-  const [model, setModel] = useState(settings.models[settings.provider])
-  const [custom, setCustom] = useState(!MODEL_SUGGESTIONS[settings.provider].includes(settings.models[settings.provider]))
+export default function AISetup({ settings, mistral, error, onSave, onSetKey, onClearKey, onDone }: Props) {
+  const providers = ALL_PROVIDERS.filter(p => p !== 'mistral' || mistral)
+  // Mistral enregistré puis reverrouillé : on repart du premier fournisseur.
+  const initial = providers.includes(settings.provider) ? settings.provider : providers[0]
+  const [provider, setProvider] = useState<Provider>(initial)
+  const [model, setModel] = useState(settings.models[initial])
+  const [custom, setCustom] = useState(!MODEL_SUGGESTIONS[initial].includes(settings.models[initial]))
   const [effort, setEffort] = useState<Effort>(settings.effort)
   const [key, setKey] = useState('')
-  const [consent, setConsent] = useState(settings.consent[settings.provider])
+  const [consent, setConsent] = useState(settings.consent[initial])
   const [busy, setBusy] = useState(false)
 
   const org = PROVIDER_ORGS[provider]
@@ -85,7 +91,7 @@ export default function AISetup({ settings, error, onSave, onSetKey, onClearKey,
         <Select
           aria-label="Fournisseur d'IA"
           value={provider}
-          options={PROVIDERS.map(p => ({ value: p, label: PROVIDER_LABELS[p] }))}
+          options={providers.map(p => ({ value: p, label: PROVIDER_LABELS[p] }))}
           onChange={v => changeProvider(v as Provider)}
         />
       </div>
@@ -123,7 +129,7 @@ export default function AISetup({ settings, error, onSave, onSetKey, onClearKey,
         </span>
       </div>
 
-      <div className={styles.field}>
+      {provider !== 'mistral' && <div className={styles.field}>
         <span className={styles.label}>Puissance de réflexion</span>
         <Select
           aria-label="Puissance de réflexion"
@@ -135,7 +141,7 @@ export default function AISetup({ settings, error, onSave, onSetKey, onClearKey,
           {EFFORT_LEVELS.find(l => l.value === effort)?.hint} Modifiable à tout moment depuis l'en-tête
           du panneau ; plus c'est élevé, plus l'IA consomme de tokens (facturés par {org}).
         </span>
-      </div>
+      </div>}
 
       <label className={styles.field}>
         <span className={styles.label}>Clé API</span>

@@ -566,6 +566,7 @@ function EditorView({ initialDraft, initialConversation }: {
             }}
           >
             <AIPanel
+              mistral={features.mistral}
               items={assistant.items}
               running={assistant.running}
               usage={assistant.usage}

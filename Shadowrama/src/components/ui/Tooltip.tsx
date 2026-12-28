@@ -46,6 +46,8 @@ export default function Tooltip() {
       saved = text
       el.removeAttribute('title')
       timer = window.setTimeout(() => {
+        // Liste déroulante ouverte dans cet élément : l'infobulle la recouvrirait.
+        if (el.querySelector('[aria-expanded="true"]')) return
         const r = el.getBoundingClientRect()
         // `data-tip-up` force l'affichage au-dessus (éléments collés au bas de la fenêtre,
         // dont l'infobulle, souvent longue, serait coupée).

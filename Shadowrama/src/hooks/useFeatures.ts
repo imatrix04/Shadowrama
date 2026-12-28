@@ -10,11 +10,11 @@ const KEY = 'shadowrama-features'
  * fonctionnalité (`BlockConfig.beta`) : il est alors absent de la palette et de
  * l'assistant tant qu'elle est verrouillée, mais les blocs déjà posés restent.
  */
-export type FeatureKey = 'alignment' | 'chart'
+export type FeatureKey = 'alignment' | 'chart' | 'mistral'
 
 export type Features = Record<FeatureKey, boolean>
 
-const DEFAULTS: Features = { alignment: false, chart: false }
+const DEFAULTS: Features = { alignment: false, chart: false, mistral: false }
 
 /**
  * Lecture tolérante du stockage : clés inconnues, valeurs non booléennes ou JSON
